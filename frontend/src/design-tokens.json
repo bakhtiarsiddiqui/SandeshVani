@@ -1,0 +1,22 @@
+{
+  "dark": {
+    "canvas": "#08090B",
+    "surface": "#111317",
+    "elevated": "#1A1D23",
+    "border": "#2B3038",
+    "primary": "#FF6B35",
+    "accent": "#FF9F43",
+    "text": "#F5F5F7",
+    "muted": "#9299A5"
+  },
+  "light": {
+    "canvas": "#F5F6F8",
+    "surface": "#FFFFFF",
+    "elevated": "#ECEEF2",
+    "border": "#DDE1E7",
+    "primary": "#C2410C",
+    "accent": "#EA580C",
+    "text": "#111827",
+    "muted": "#596273"
+  }
+}

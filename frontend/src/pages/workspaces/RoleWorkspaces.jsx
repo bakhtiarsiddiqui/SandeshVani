@@ -102,10 +102,10 @@ export function OrganizationAdminWorkspace({ permissions = [] }) {
     ["organizations", "Organizations"],
   ];
   const current = tabs.some(([id]) => id === tab) ? tab : tabs[0]?.[0];
-  return <div className="space-y-5">
+  return <div className="space-y-5"><PageHeader title="Organization" subtitle="Manage membership, profile details and workspace access." />
       {activeOrg && permissions.includes("members:read") && <MemberDirectory organization={activeOrg} permissions={permissions} />}
       {canManage && activeOrg && <OrganizationProfile />}
-      <Frame title="Organization Administration" subtitle="Manage your institution’s members, role assignments and tenant governance." stats={[
+      <details className="examples"><summary>Sample workspace · local examples only</summary><Frame title="Organization Administration" subtitle="Manage your institution’s members, role assignments and tenant governance." stats={[
     { label: "Members", value: 24, hint: "Illustrative total" }, { label: "Organization roles", value: 4, hint: "Baseline role set" }, { label: "Pending invitations", value: 2, hint: "Sample records" }, { label: "Policy alerts", value: 0, hint: "Sample indicator" },
   ]}>
     <div className="flex flex-wrap gap-2" role="tablist" aria-label="Organization administration sections">{tabs.map(([id, label]) => <Button key={id} size="sm" variant={current === id ? "primary" : "ghost"} role="tab" aria-selected={current === id} onClick={() => setTab(id)}>{label}</Button>)}</div>
@@ -177,7 +177,7 @@ export function OrganizationAdminWorkspace({ permissions = [] }) {
         })}
       </div>
     </Section>}
-  </Frame></div>;
+  </Frame></details></div>;
 }
 
 export function CampaignManagerWorkspace({ permissions = [], onNavigateWorkspace }) {
@@ -186,7 +186,7 @@ export function CampaignManagerWorkspace({ permissions = [], onNavigateWorkspace
   const [showCreate, setShowCreate] = useState(false);
   return <div className="space-y-6">
     <GovernancePanel kind="campaigns" onNavigateWorkspace={onNavigateWorkspace} permissions={permissions} />
-    <details open><summary className="cursor-pointer">Sample workspace · local examples only</summary>
+    <details className="examples"><summary className="cursor-pointer">Sample workspace · local examples only</summary>
     <Frame title="Campaign Management" subtitle={canCreate ? "Prepare public-awareness campaigns, choose audiences and channels, and track review readiness." : "Review campaign information in read-only mode."} actions={canCreate ? <Button size="sm" onClick={() => setShowCreate((value) => !value)}>Create campaign</Button> : null} stats={[
     { label: "Campaigns", value: 18, hint: "Illustrative period" }, { label: "Drafts", value: 5, hint: "Sample status" }, { label: "Awaiting review", value: 3, hint: "Sample status" }, { label: "Channels", value: 4, hint: "Mock only" },
   ]}>
@@ -211,7 +211,7 @@ export function CommunicationWorkspace({ permissions = [] }) {
   };
   return <div className="space-y-6">
     <GovernancePanel kind="templates" permissions={permissions} />
-    <details open><summary className="cursor-pointer">Sample workspace · local examples only</summary>
+    <details className="examples"><summary className="cursor-pointer">Sample workspace · local examples only</summary>
     <Frame title={canCreate ? "Posts & Content Management" : "Template Library"} subtitle="Prepare announcements, public notices and reusable message content in English and Hindi." actions={canCreate ? <Button size="sm" onClick={() => setShowCreate((value) => !value)}>{current === "posts" ? "Create post" : "Create template"}</Button> : null} stats={[
     { label: "Posts", value: posts.length, hint: "Sample records" }, { label: "Templates", value: templates.length, hint: "Sample records" }, { label: "Languages", value: 2, hint: "English and Hindi" }, { label: "Pending review", value: 1, hint: "Sample status" },
   ]}>
@@ -231,7 +231,7 @@ export function ApprovalsWorkspace({ permissions = [] }) {
   const decide = (status) => setRows((items) => items.map((row) => row.id === selectedId ? { ...row, status } : row));
   return <div className="space-y-6">
     <GovernancePanel kind="approvals" permissions={permissions} />
-    <details open><summary className="cursor-pointer">Sample workspace · local examples only</summary>
+    <details className="examples"><summary className="cursor-pointer">Sample workspace · local examples only</summary>
     <Frame title="Approvals & Governance" subtitle="Review submissions against their version, audience, channel and content summary." stats={[
     { label: "Pending review", value: rows.filter((row) => row.status === "pending").length, hint: "Sample queue" }, { label: "Approved", value: 8, hint: "Sample period" }, { label: "Changes requested", value: 2, hint: "Sample period" }, { label: "Review SLA", value: "—", hint: "Not measured" },
   ]}>
@@ -531,12 +531,12 @@ export function ConsentWorkspace({ permissions = [] }) {
     { id: "2", contact: "Arjun Verma", channel: "Email", purpose: "Department updates", state: "Withdrawn" },
     { id: "3", contact: "Farah Khan", channel: "WhatsApp", purpose: "Emergency alerts", state: "Unknown" },
   ];
-  return <div className="space-y-4"><ConsentForm permissions={permissions} />
-    <Frame title="Consent & Suppression" subtitle="Inspect channel- and purpose-specific consent history and suppression controls.">
+  return <div className="space-y-4"><PageHeader title="Consent & suppression" subtitle="Find a contact before recording a change in channel preference." /><ConsentForm permissions={permissions} />
+    <details className="examples"><summary>Sample workspace · local examples only</summary><Frame title="Consent & Suppression" subtitle="Inspect channel- and purpose-specific consent history and suppression controls.">
     <div className="rounded-xl border border-warning/40 bg-warning/10 p-4 text-sm"><p className="font-semibold">Fail-closed rule</p><p className="mt-1 text-xs text-base-content/70">Unknown or missing consent is not treated as permission where consent is required. These are sample records; no consent decision is stored.</p></div>
     <Section title="Consent history"><DataTable columns={[{ key: "contact", header: "Contact" }, { key: "channel", header: "Channel" }, { key: "purpose", header: "Purpose" }, { key: "state", header: "State", render: (row) => <StatusBadge status={row.state === "Recorded" ? "approved" : row.state === "Withdrawn" ? "rejected" : "pending"} label={row.state} /> }]} data={rows} /></Section>
     <Section title="Suppression checks"><div className="grid gap-3 md:grid-cols-3">{[["Channel suppression", "Block delivery for a suppressed channel."], ["Purpose limitation", "Check the declared communication purpose."], ["Withdrawal history", "Preserve the withdrawal evidence."]].map(([title, body]) => <div key={title} className="rounded-xl border border-base-300 bg-base-100 p-4"><h3 className="font-semibold">{title}</h3><p className="mt-1 text-sm text-base-content/70">{body}</p></div>)}</div></Section>
-  </Frame></div>;
+  </Frame></details></div>;
 }
 
 export function DistributionWorkspace({ permissions = [], initialCampaignId }) {
@@ -548,24 +548,24 @@ export function AnalyticsWorkspace({ permissions = [] }) {
 }
 
 export function AuditWorkspace() {
-  return <div className="space-y-4"><AuditLog />
-    <Frame title="Audit Log" subtitle="Inspect an organization-scoped view of important administrative and workflow events.">
+  return <div className="space-y-4"><PageHeader title="Audit log" subtitle="Inspect the latest recorded actions in this organization." /><AuditLog />
+    <details className="examples"><summary>Sample workspace · local examples only</summary><Frame title="Audit Log" subtitle="Inspect an organization-scoped view of important administrative and workflow events.">
     <Section title="Recent activity" description="Synthetic records for comparison with the live log above."><DataTable columns={[{ key: "event", header: "Event" }, { key: "actor", header: "Actor" }, { key: "resource", header: "Resource" }, { key: "time", header: "Timestamp" }]} data={[
       { id: "e1", event: "Member role assigned", actor: "Anita Rao", resource: "Imran Qureshi", time: "13 Nov 2026 · 09:45" },
       { id: "e2", event: "Campaign submitted", actor: "Imran Qureshi", resource: "Vaccination camp schedule", time: "13 Nov 2026 · 10:20" },
       { id: "e3", event: "Content updated", actor: "Kavya Sharma", resource: "Dengue prevention advisory", time: "12 Nov 2026 · 16:45" },
     ]} /></Section>
     <div className="rounded-xl border border-base-300 bg-base-100 p-5 text-sm text-base-content/70">Production audit records must be written server-side, append-oriented, tenant-scoped and protected from ordinary user modification.</div>
-  </Frame></div>;
+  </Frame></details></div>;
 }
 
 export function OrganizationSettingsWorkspace({ permissions = [] }) {
   const { activeOrg } = useAuth();
   return <div className="space-y-4"><p className="p-4 font-semibold">{activeOrg?.name} · {activeOrg?.slug} · {activeOrg?.status}</p>
-    <Frame title="Organization Settings" subtitle="Review the active institution's profile and tenant operating context.">
+    <PageHeader title="Organization Settings" subtitle="Manage the organization profile and email delivery connection." />
     {permissions.includes("organization:update") && <Section title="Gmail delivery"><GmailSettings /></Section>}
     <OrganizationProfile />
-  </Frame></div>;
+  </div>;
 }
 
 export function PlatformAdministrationWorkspace() {
@@ -631,9 +631,9 @@ export function UserRoleManagementWorkspace({ permissions = [] }) {
   ];
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5"><PageHeader title="Team & permissions" subtitle="Review the directory and assign roles to registered members." />
       {activeOrg && permissions.includes("members:read") && <MemberDirectory organization={activeOrg} permissions={permissions} />}
-      <Frame
+      <details className="examples"><summary>Sample workspace · local examples only</summary><Frame
       title="User & Role Management"
       subtitle="Manage institutional team members, administrative privileges, and role-based access control."
       stats={[
@@ -776,6 +776,6 @@ export function UserRoleManagementWorkspace({ permissions = [] }) {
           </div>
         </Section>
       )}
-    </Frame></div>
+    </Frame></details></div>
   );
 }

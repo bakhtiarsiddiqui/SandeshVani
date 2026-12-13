@@ -116,7 +116,8 @@ export default function Segments({ permissions, onCreated }) {
   }
   return <div className="space-y-4">
     {!onCreated && <>
-    <h1 className="text-xl font-bold">Audience Segmentation</h1>
+    <header><h1 className="font-bold">Audience Segmentation</h1>
+    <p className="text-secondary mt-2">Combine contact filters and preview matches before saving a reusable audience.</p></header>
     <div className="flex flex-wrap gap-2">
       {canCreate && <button disabled={busy} className="btn btn-sm" onClick={() => edit(blank())}>New segment</button>}
       <button className="btn btn-sm" disabled={busy} onClick={() => run(load)}>Refresh segments</button>
@@ -134,6 +135,7 @@ export default function Segments({ permissions, onCreated }) {
       <fieldset disabled={busy} className="space-y-3 bg-base-100 p-5 rounded-xl border border-base-300">
         <label className="block">Segment name<input className="input block w-full" required maxLength={150} value={draft.name} onChange={e => edit({ ...draft,name:e.target.value })}/></label>
         <label className="block">Description<textarea className="textarea block w-full" maxLength={500} value={draft.description} onChange={e => edit({ ...draft,description:e.target.value })}/></label>
+        <h2 className="font-semibold">Matching rules</h2>
         <Rules demographics={demographics} node={draft.filter_ast} change={filter_ast => edit({ ...draft, filter_ast })}/>
         <p className="text-xs">Defaults to active contacts unless status is specified. Delivery always excludes inactive contacts. {!demographics && "Age, gender and occupation require the demographics migration and server setting."}</p>
         <div className="flex gap-2">

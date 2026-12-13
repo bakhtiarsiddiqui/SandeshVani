@@ -1,5 +1,24 @@
-/** @type {import('tailwindcss').Config} */
-// Palette: Gunmetal Blue 60% (surfaces) / Warm Concrete 30% (sidebar, secondary) / Saffron Gold 10% (live accent)
+const tokens = require("./src/design-tokens.json");
+
+function palette(light) {
+  const colors = light ? tokens.light : tokens.dark;
+  return {
+    "color-scheme": light ? "light" : "dark",
+    primary: colors.primary,
+    secondary: colors.muted,
+    accent: colors.accent,
+    neutral: colors.elevated,
+    "neutral-content": colors.text, "secondary-content": colors.text,
+    "base-100": colors.surface, "base-200": colors.canvas,
+    "base-300": colors.border, "base-content": colors.text,
+    info: light ? "#185DB1" : "#88BCFF", success: light ? "#087551" : "#63D9AE",
+    warning: light ? "#904900" : "#FFC265", error: light ? "#B42336" : "#FF8590",
+    ...Object.fromEntries(["primary","info","success","warning","error"].map(key => [key+"-content",light ? "#FFFFFF" : "#08090B"])),
+    "accent-content": "#08090B",
+    "--rounded-box": "1rem", "--rounded-btn": ".625rem",
+  };
+}
+
 module.exports = {
   content: ["./index.html", "./src/**/*.{js,jsx}"],
   theme: {
@@ -10,41 +29,14 @@ module.exports = {
         saffron: "#FFB800",
       },
       fontFamily: {
-        sans: ["Mukta", "ui-sans-serif", "system-ui", "-apple-system", "Segoe UI", "Roboto", "sans-serif"],
+        sans: ["Inter", "ui-sans-serif", "system-ui", "-apple-system", "Segoe UI", "Roboto", "sans-serif"],
         devanagari: ["Mukta", '"Noto Sans Devanagari"', "ui-sans-serif", "system-ui", "sans-serif"],
       },
     },
   },
   plugins: [require("daisyui")],
   daisyui: {
-    themes: [
-      {
-        sandeshvani: {
-          primary: "#FFB800",
-          "primary-content": "#1B2029",
-          secondary: "#B9B3A8",
-          "secondary-content": "#222833",
-          accent: "#FFD166",
-          "accent-content": "#1B2029",
-          neutral: "#1B2029",
-          "neutral-content": "#E8E4DC",
-          "base-100": "#2B3240",
-          "base-200": "#222833",
-          "base-300": "#3A4352",
-          "base-content": "#E8E4DC",
-          info: "#7FA6D6",
-          "info-content": "#1B2029",
-          success: "#5FCB8C",
-          "success-content": "#1B2029",
-          warning: "#FB923C",
-          "warning-content": "#1B2029",
-          error: "#F87171",
-          "error-content": "#1B2029",
-          "--rounded-box": "0.75rem",
-          "--rounded-btn": "0.5rem",
-        },
-      },
-    ],
+    themes: [{ sandeshvani: palette(false) }, { daylight: palette(true) }],
     darkTheme: "sandeshvani",
     base: true,
     styled: true,

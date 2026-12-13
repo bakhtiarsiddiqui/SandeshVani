@@ -1,3 +1,4 @@
+import { audit } from "./accessibility.mjs";
 import { chromium } from "playwright";
 import { createServer } from "vite";
 import assert from "node:assert/strict";
@@ -13,7 +14,7 @@ let browser;
 try {
   browser = await chromium.launch();
   const page = await browser.newPage({ reducedMotion: "reduce", viewport: { width: 1440, height: 1000 } });
-  page.setDefaultTimeout(6500);
+  page.setDefaultTimeout(process.env.SV_LOCAL_AI === "1" ? 45000 : 15000);
   const click = name => page.getByRole("button", { name, exact: true }).first().click();
   const nav = name => page.getByRole("button", { name }).first().click();
   const output = process.env.SV_SHOTS || "../docs/acceptance";
@@ -21,7 +22,9 @@ try {
   const visible = name => page.getByText(name, { exact: true }).first().waitFor();
   page.on("response", r => { if (r.status() >= 400) console.log(r.status(), new URL(r.url()).pathname); });
   page.on("pageerror", e => console.log(e.message));
-  await page.goto("http://127.0.0.1:4173");
+  const theme = process.env.SV_THEME;
+  if (theme === "light") await page.addInitScript(() => localStorage.setItem("sv-theme", "daylight"));
+  await page.goto("http://127.0.0.1:4173/login");
   await page.getByLabel(/Institutional Email/).fill("demo@example.com");
   await page.getByLabel(/^Password/).fill(process.env.SV_PASSWORD);
   await click("Sign In");
@@ -203,20 +206,48 @@ try {
   await click("Add registered member");
   await page.getByText(/review@example.com · active/).waitFor();
   const reviewer = await browser.newPage({ reducedMotion: "reduce", viewport: { width: 1440, height: 1000 } });
-  reviewer.setDefaultTimeout(6500);
-  await reviewer.goto("http://127.0.0.1:4173");
+  reviewer.setDefaultTimeout(process.env.SV_LOCAL_AI === "1" ? 45000 : 15000);
+  if (theme === "light") await reviewer.addInitScript(() => localStorage.setItem("sv-theme", "daylight"));
+  await reviewer.goto("http://127.0.0.1:4173/login");
   await reviewer.getByLabel(/Institutional Email/).fill("review@example.com");
   await reviewer.getByLabel(/^Password/).fill(process.env.SV_PASSWORD);
   await reviewer.getByRole("button", { name: "Sign In", exact: true }).click();
   await reviewer.getByRole("button", { name: "Approvals Queue" }).first().click();
-  await reviewer.getByLabel("Organization records").selectOption({ index: 1 });
+  await reviewer.getByLabel(/Awaiting review/).check();
+  const query = reviewer.getByRole("searchbox", {name:"Find a record"});
+  await query.fill("unmatched review");
+  await reviewer.getByText("No matching records.").waitFor();
+  await query.fill("Clinic access");
+  await reviewer.getByRole("button", {name:/Clinic access/}).click();
+  await query.clear();
+  await reviewer.getByLabel(/Awaiting review/).uncheck();
+  if (theme && demographics && !localAI) {
+    assert.equal(await reviewer.locator(".rail").getByRole("button", {name:"Settings"}).count(), 0);
+    await reviewer.getByPlaceholder("Review rationale").fill("Please clarify the event in the campaign description.");
+    await reviewer.getByRole("button", {name:"Request changes"}).click();
+    await reviewer.getByText("Decision recorded.").waitFor();
+    await reviewer.getByText(/Review · changes_requested/).waitFor();
+    await reviewer.screenshot({path:output + "/changes-requested.png"});
+    await nav("Campaign Management");
+    await page.getByLabel("Organization records").selectOption({index:1});
+    await page.getByPlaceholder("Campaign description").fill("Free community clinic at Town Hall");
+    await page.locator("select[name=segment]").selectOption({index:1});
+    await page.locator("select[name=template]").selectOption({index:1});
+    await page.getByLabel(/date.*campaign value/).fill("2026-12-15");
+    await save();
+    await click("Submit for review");
+    await visible("Submitted for independent review.");
+    await reviewer.getByRole("button", {name:"Refresh records"}).click();
+  }
   await reviewer.getByPlaceholder("Review rationale").fill("Checked against the clinic notice.");
   await reviewer.getByRole("button", { name: "Approve version", exact: true }).click();
   await reviewer.getByText("Decision recorded.").waitFor();
+  await reviewer.getByText(/Review · approved/).waitFor();
   await reviewer.screenshot({ path: output + "/approval.png" });
   if (demographics) {
     await nav("Campaign Management");
     await page.getByLabel("Organization records").selectOption({index:1});
+    await click("Refresh records");
     await click("Open hybrid simulation");
   } else await nav("Mock Distribution");
   await click("WHATSAPP");
@@ -258,6 +289,111 @@ try {
   await page.getByRole("navigation", { name: "Main Navigation" }).getByRole("button", { name: "Overview" }).click();
   await page.getByText("Simulated messages", { exact: true }).locator("..").getByText("10,000", { exact: true }).waitFor();
   await shot("overview");
+  if (theme) {
+    await page.getByRole("button", { name: "Toggle sidebar" }).click();
+    await page.getByRole("button", { name: "Toggle sidebar" }).click();
+    await nav("Audience Management");
+    await page.goBack();
+    await page.locator('main[data-workspace="overview"]').waitFor();
+    await page.goForward();
+    await page.locator('main[data-workspace="audience"]').waitFor();
+    const items = page.locator(".rail nav button");
+    for (const item of await items.all()) {
+      const requests = [];
+      const track = request => { if (request.url().includes("/api/v1/")) requests.push(request); };
+      page.on("request", track);
+      await item.click();
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      for (const request of requests) await request.response();
+      page.off("request", track);
+      await page.waitForFunction(() => !/Loading (distribution|segments|simulation|execution)|Working…/.test(document.querySelector("main").innerText));
+      await page.locator("main fieldset:disabled").first().waitFor({state:"hidden"});
+      await page.waitForLoadState("networkidle");
+      await page.evaluate(() => window.scrollTo(0, 0));
+      const id = await page.locator("main").getAttribute("data-workspace");
+      if (id === "audit") {
+        await click("Load latest 50 audit events");
+        await page.getByRole("searchbox").first().waitFor();
+      }
+      for (const [width, height] of [[1280,800],[1920,1080],[1440,900]]) {
+        await page.setViewportSize({width, height});
+        assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), id + " overflow " + width);
+      }
+      if (id === "audience") await visible("Asha Example");
+      if (id === "overview") await page.getByRole("heading", {name:"Recent simulations"}).waitFor();
+      if (id === "segments") await visible("2 matching recipients");
+      if (id === "analytics") await page.getByText("Total Messages", {exact:true}).first().waitFor();
+      if (id === "distribution") await page.getByText("Loading distribution data…").waitFor({state:"hidden"});
+      await audit(page, output + "/audit-" + id);
+      await page.screenshot({path: output + "/view-" + id + ".png", fullPage:true});
+    }
+  }
+  if (theme) {
+    await nav("Audience Management");
+    const row = page.getByRole("row").filter({hasText:"Asha Example"});
+    await row.getByRole("button",{name:"Edit"}).click();
+    await page.getByLabel("Full name").fill("Asha Updated");
+    await click("Save contact");
+    const updated = page.getByRole("row").filter({hasText:"Asha Updated"});
+    await updated.getByRole("button",{name:"Deactivate"}).click();
+    await updated.getByRole("button",{name:"Activate",exact:true}).click();
+    await updated.getByRole("button",{name:"Deactivate"}).waitFor();
+    await nav("Mock Distribution");
+    await click("Scheduler");
+    await page.getByLabel("Approved Campaign").selectOption({index:1});
+    await page.locator('input[type="datetime-local"]').fill("2035-11-10T15:30");
+    await click("Save Schedule");
+    await click("Pause");
+    await click("Resume");
+    await page.getByRole("button",{name:"Pause",exact:true}).waitFor();
+    await audit(page, output + "/audit-scheduler");
+    await shot("scheduler");
+    page.once("dialog", dialog => dialog.accept());
+    await click("Cancel");
+    await page.getByText(/cancelled/i).first().waitFor();
+  }
+  if (theme && !localAI) {
+    // Exercise server-issued roles using the existing synthetic reviewer.
+    await nav("User & Role Management");
+    const member = page.locator("div.border-t").filter({has:page.locator("p").filter({hasText:"review@example.com"})}).last();
+    async function changeRole(action, role) {
+      page.once("dialog", dialog => dialog.accept());
+      await member.getByRole("button", {name:action + " " + role, exact:true}).click();
+      const next = action === "Assign" ? "Revoke" : "Assign";
+      await member.getByRole("button", {name:next + " " + role, exact:true}).waitFor();
+    }
+    const rail = reviewer.locator(".rail");
+    const verifyRole = async (name, expected, landing) => {
+      await reviewer.reload();
+      await reviewer.locator('main[data-workspace="' + landing + '"]').waitFor();
+      const links = rail.locator("nav button");
+      assert.deepEqual((await links.allTextContents()).sort(), [...expected].sort(), name);
+      await reviewer.locator("main fieldset:disabled").first().waitFor({state:"hidden"});
+      await reviewer.screenshot({path:output + "/role-" + name + ".png"});
+      for (const label of expected) {
+        await rail.getByRole("button",{name:label,exact:true}).click();
+        await reviewer.locator(".rail [aria-current=page]").filter({hasText:label}).waitFor();
+        await reviewer.locator("main fieldset:disabled").first().waitFor({state:"hidden"});
+        if (label === "Audience & Contacts") {
+          await reviewer.getByText("Asha Updated",{exact:true}).waitFor();
+          assert.equal(await reviewer.getByRole("button",{name:"Add contact",exact:true}).count(),name === "manager" ? 1 : 0);
+        }
+        if (label === "Campaigns") {
+          await reviewer.getByLabel("Organization records").waitFor();
+          assert.equal(await reviewer.getByRole("button",{name:"Create record",exact:true}).count(),name === "manager" ? 1 : 0);
+        }
+      }
+    };
+    const shared = ["Overview","Campaigns","Delivery Analytics"];
+    await verifyRole("approver", [...shared,"Approvals Queue"], "approvals");
+    await changeRole("Assign","Campaign Manager");
+    await changeRole("Revoke","Approver");
+    const authors = [...shared,"Audience & Contacts","AI Campaign Assistant"];
+    await verifyRole("manager", [...authors,"Segments","Template Library","Mock Distribution"], "campaigns");
+    await changeRole("Assign","Communication Team");
+    await changeRole("Revoke","Campaign Manager");
+    await verifyRole("communications", [...authors,"Posts & Templates"], "content");
+  }
   const loggedOut = page.waitForResponse(r => r.url().endsWith("/auth/logout"));
   await click("Sign out");
   assert((await loggedOut).ok());

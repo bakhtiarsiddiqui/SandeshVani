@@ -93,3 +93,12 @@ describe("role-aware workspace navigation", () => {
     expect(canAccessWorkspace("organization", [], [], ["Organization Administrator"], null)).toBe(true);
   });
 });
+
+it("keeps separately granted platform navigation alongside organization administration", () => {
+  const org = { id: "org" };
+  const roles = ["Organization Administrator"];
+  const visible = platform => getVisibleNavigation(admin, platform, roles, org).map(item => item.id);
+  expect(visible(["Platform Operator"])).toEqual([...visible([]), "platform"]);
+  expect(visible([])).not.toContain("platform");
+  expect(getVisibleNavigation(admin, [], [...roles, "Platform Operator"], org).some(item => item.id === "platform")).toBe(false);
+});

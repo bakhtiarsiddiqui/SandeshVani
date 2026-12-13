@@ -24,6 +24,7 @@ vi.mock('../api/client', () => ({
 }));
 
 beforeEach(() => {
+  window.history.replaceState({}, "", "/login");
   vi.clearAllMocks();
 });
 
@@ -238,12 +239,10 @@ describe('Direct Admin Dashboard Access & Organization Flow', () => {
       expect(screen.getByRole('heading', { name: 'Institutional Organization Setup' })).toBeInTheDocument();
     });
 
-    // Verify all 4 SaaS navigation section groups are rendered in the sidebar
     const sidebar = screen.getByRole('complementary', { name: /sidebar navigation/i });
-    expect(within(sidebar).getByText('MAIN')).toBeInTheDocument();
-    expect(within(sidebar).getByText('CAMPAIGN OPERATIONS')).toBeInTheDocument();
-    expect(within(sidebar).getByText('GOVERNANCE')).toBeInTheDocument();
-    expect(within(sidebar).getByText('ADMINISTRATION')).toBeInTheDocument();
+    for (const group of ['Workspace', 'Audience', 'Operations', 'Governance', 'System']) {
+      expect(within(sidebar).getByText(group)).toBeInTheDocument();
+    }
 
     // Verify all 12 workspaces are rendered in the sidebar
     const expectedWorkspaces = [

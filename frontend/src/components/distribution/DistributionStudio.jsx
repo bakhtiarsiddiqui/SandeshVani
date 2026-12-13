@@ -242,6 +242,22 @@ export default function DistributionStudio({ permissions = [], initialCampaignId
     }
   }
 
+  async function changeSchedule(id, status) {
+    if (busy || (status === "cancelled" && !window.confirm("Cancel this simulation schedule?"))) return;
+    setBusy(true);
+    setErrorMsg("");
+    setBanner(null);
+    try {
+      if (status === "cancelled") await cancelSchedule(id);
+      else await updateSchedule(id, { status });
+      await refreshAll();
+    } catch (err) {
+      setErrorMsg(getApiErrorMessage(err, "Could not update the schedule."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handleCreateSchedule(event) {
     event.preventDefault();
     if (!selectedCampaignId) return;
@@ -253,7 +269,7 @@ export default function DistributionStudio({ permissions = [], initialCampaignId
         campaign_id: selectedCampaignId,
         schedule_type: scheduleType,
         timezone_name: timezoneName,
-        scheduled_at_utc: scheduledAtLocal ? new Date(scheduledAtLocal).toISOString() : undefined,
+        scheduled_at_utc: scheduleType !== "immediate" && scheduledAtLocal ? new Date(scheduledAtLocal).toISOString() : undefined,
         channels: selectedChannels,
         languages: selectedLanguages,
         audience_mode: audienceMode,
@@ -400,9 +416,9 @@ export default function DistributionStudio({ permissions = [], initialCampaignId
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Multichannel Distribution & Analytics"
-        subtitle="Schedule, simulate, monitor, and evaluate multilingual public-awareness campaigns with deterministic hybrid delivery."
-        breadcrumbs={["Operations", "Milestone 3 Distribution"]}
+        title={tab === "analytics" ? "Delivery analytics" : "Campaign distribution"}
+        subtitle="Schedule simulations, track delivery and compare results across channels."
+        breadcrumbs={["Operations", tab === "analytics" ? "Analytics" : "Distribution"]}
         badge={<StatusBadge status="mock_sandbox" label="Hybrid Simulation Engine" />}
         actions={
           <Button size="sm" variant="outline" disabled={busy} onClick={refreshAll}>
@@ -567,7 +583,7 @@ export default function DistributionStudio({ permissions = [], initialCampaignId
                         key={lg}
                         type="button"
                         onClick={() => toggleItem(selectedLanguages, setSelectedLanguages, lg)}
-                        className={`btn btn-xs ${selectedLanguages.includes(lg) ? "btn-secondary" : "btn-outline"}`}
+                        className={`btn btn-xs ${selectedLanguages.includes(lg) ? "btn-primary" : "btn-outline"}`}
                       >
                         {lg.toUpperCase()}
                       </button>
@@ -662,7 +678,13 @@ export default function DistributionStudio({ permissions = [], initialCampaignId
               onSubmit={handleCreateSchedule}
               className="rounded-xl border border-base-300 bg-base-100 p-5 space-y-4"
             >
-              <h2 className="text-base font-bold">Create Campaign Schedule (UTC Stored)</h2>
+              <h2 className="text-base font-bold">Schedule a simulation</h2>
+              <p className="text-secondary">Enter the time on this device. Schedules are stored in UTC.</p>
+              {scheduledAtLocal && scheduleType !== "immediate" && (
+                <output className="block font-semibold" aria-live="polite">
+                  {new Date(scheduledAtLocal).toLocaleString(undefined, {timeZone:timezoneName})} · {timezoneName}
+                </output>
+              )}
               <div className="grid gap-3 md:grid-cols-4">
                 <label className="form-control">
                   <span className="label-text text-xs mb-1">Approved Campaign</span>
@@ -708,7 +730,7 @@ export default function DistributionStudio({ permissions = [], initialCampaignId
                 </label>
 
                 <label className="form-control">
-                  <span className="label-text text-xs mb-1">Scheduled Local Time (Optional)</span>
+                  <span className="label-text text-xs mb-1">Local time ({Intl.DateTimeFormat().resolvedOptions().timeZone}, optional)</span>
                   <input
                     type="datetime-local"
                     className="input input-bordered input-sm bg-base-100"
@@ -733,7 +755,7 @@ export default function DistributionStudio({ permissions = [], initialCampaignId
                 { key: "schedule_type", header: "Frequency", render: (r) => <span className="uppercase font-semibold">{r.schedule_type}</span> },
                 { key: "status", header: "Status", render: (r) => <StatusBadge status={r.status} /> },
                 { key: "timezone_name", header: "Timezone" },
-                { key: "next_run_at_utc", header: "Next Run (UTC)", render: (r) => r.next_run_at_utc ? new Date(r.next_run_at_utc).toLocaleString() : "Completed" },
+                { key: "next_run_at_utc", header: "Next Run (UTC)", render: (r) => r.next_run_at_utc ? new Date(r.next_run_at_utc).toLocaleString(undefined, {timeZone:"UTC"}) : "—" },
                 { key: "occurrence_count", header: "Runs" },
                 {
                   key: "actions",
@@ -741,17 +763,17 @@ export default function DistributionStudio({ permissions = [], initialCampaignId
                   render: (r) => (
                     <div className="flex gap-1.5">
                       {r.status === "active" && (
-                        <Button size="xs" variant="outline" disabled={busy} onClick={() => updateSchedule(r.id, { status: "paused" }).then(refreshAll)}>
+                        <Button size="xs" variant="outline" disabled={busy} onClick={() => changeSchedule(r.id, "paused")}>
                           Pause
                         </Button>
                       )}
                       {r.status === "paused" && (
-                        <Button size="xs" variant="outline" disabled={busy} onClick={() => updateSchedule(r.id, { status: "active" }).then(refreshAll)}>
+                        <Button size="xs" variant="outline" disabled={busy} onClick={() => changeSchedule(r.id, "active")}>
                           Resume
                         </Button>
                       )}
                       {r.status !== "cancelled" && r.status !== "completed" && (
-                        <Button size="xs" variant="ghost" disabled={busy} onClick={() => cancelSchedule(r.id).then(refreshAll)}>
+                        <Button size="xs" variant="ghost" disabled={busy} onClick={() => changeSchedule(r.id, "cancelled")}>
                           Cancel
                         </Button>
                       )}

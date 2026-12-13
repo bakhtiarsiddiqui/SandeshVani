@@ -110,6 +110,7 @@ export function getVisibleNavigation(permissions = [], platformRoles = [], roles
         { id: "analytics", label: "Analytics & Reports", group: "ADMINISTRATION" },
         { id: "roles", label: "User & Role Management", group: "ADMINISTRATION" },
         { id: "org-settings", label: "Settings", group: "ADMINISTRATION" },
+        ...(platformRole ? [{ id: "platform", label: "Platform Administration", group: "ADMINISTRATION" }] : []),
       ];
     }
   }

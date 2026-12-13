@@ -28,6 +28,7 @@ vi.mock('./api/client', () => {
 });
 
 beforeEach(() => {
+  window.history.replaceState({}, "", "/login");
   vi.clearAllMocks();
 });
 

@@ -1,3 +1,4 @@
+import WorkspaceDialog from "../../components/ui/WorkspaceDialog";
 import { useState } from "react";
 import api from "../../api/client";
 import { useAuth } from "../../context";
@@ -23,19 +24,20 @@ export function ProfileEditor() {
   }
   return <>
     <button className="btn btn-ghost btn-sm" onClick={() => toggle(true)}>My profile</button>
-    {open && <div className="modal modal-open" role="dialog" aria-label="My profile">
-      <form className="modal-box space-y-3 text-base-content" onSubmit={save}>
+    {open && <WorkspaceDialog aria-label="My profile" busy={busy} onDismiss={() => toggle(false)}>
+      <form className="p-6 space-y-4 text-base-content" onSubmit={save}>
         <h2 className="font-bold">My profile · {user.email}</h2>
-        <input className="input input-bordered w-full" aria-label="Display name" name="name" maxLength={255} defaultValue={user.full_name} required />
+        <label className="grid gap-2">Display name<input className="input input-bordered w-full" aria-label="Display name" name="name" maxLength={255} defaultValue={user.full_name} required /></label>
         {error && <p role="alert">{error}</p>}
         <button className="btn btn-primary" disabled={busy}>Save profile</button>
         <button className="btn" type="button" disabled={busy} onClick={() => toggle(false)}>Close</button>
       </form>
-    </div>}
+    </WorkspaceDialog>}
   </>;
 }
 
 export function AuditLog() {
+  const [query, setQuery] = useState("");
   const [events, setEvents] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -54,7 +56,9 @@ export function AuditLog() {
     <button className="btn btn-primary" onClick={load} disabled={busy}>Load latest 50 audit events</button>
     {error && <p role="alert">{error}</p>}
     {events?.length === 0 && <p>No events found.</p>}
-    {events?.map(event => <details key={event.id}>
+    {events?.length > 0 && <label className="grid gap-2">Filter by actor, action or resource
+      <input type="search" className="input input-bordered" value={query} onChange={e=>setQuery(e.target.value)} /></label>}
+    {events?.filter(event => [event.actor_id || "System",event.action,event.entity_type,event.entity_id].join(" ").toLowerCase().includes(query.trim().toLowerCase())).map(event => <details key={event.id}>
       <summary className="cursor-pointer">{new Date(event.created_at).toLocaleString()} · {event.action}</summary>
       <p>Actor {event.actor_id || "System"} · {event.entity_type} {event.entity_id}</p>
     </details>)}

@@ -13,6 +13,7 @@
  */
 
 export const ROUTES = {
+  HOME: "home",
   LOGIN: "login",
   REGISTER: "register",
   VERIFY_EMAIL: "verify-email",
@@ -33,7 +34,10 @@ export function getInitialRoute() {
   const params = new URLSearchParams(window.location.search);
   if (params.get("reset_token")) return ROUTES.RESET_PASSWORD;
   if (params.get("verify_token")) return ROUTES.VERIFY_EMAIL;
-  return ROUTES.LOGIN;
+  const view = params.get("view");
+  if (window.location.pathname === "/login" && [ROUTES.FORGOT_PASSWORD, ROUTES.RESET_PASSWORD, ROUTES.VERIFY_EMAIL].includes(view)) return view;
+  if (window.location.pathname === "/register") return ROUTES.REGISTER;
+  return window.location.pathname === "/" ? ROUTES.HOME : ROUTES.LOGIN;
 }
 
 /**

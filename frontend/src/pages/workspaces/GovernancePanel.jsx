@@ -1,3 +1,4 @@
+import StatusBadge from "../../components/ui/StatusBadge";
 import Segments from "./Segments";
 import SegmentSelector from "../../components/SegmentSelector";
 import useCampaignPreview from "../../hooks/useCampaignPreview";
@@ -51,6 +52,7 @@ function CampaignRecords({ kind, permissions, onNavigateWorkspace }) {
   const [history, setHistory] = useState(null);
   const [notice, setNotice] = useState("");
   const can = permission => permissions.includes(permission);
+  const [query, setQuery] = useState("");
   const campaigns = kind === "campaigns";
   const reviews = kind === "approvals";
   const canTarget = campaigns && can("segments:read") && can("templates:read");
@@ -140,17 +142,87 @@ function CampaignRecords({ kind, permissions, onNavigateWorkspace }) {
     });
   }
 
-  return <section className="rounded-xl border border-base-300 bg-base-100 p-5 space-y-4">
+  const [pendingOnly, setPendingOnly] = useState(false);
+  const canCreate = !reviews && can(kind + ":create");
+  const pending = records.filter(record => record.latest_version?.status === "submitted");
+  const matches = (pendingOnly ? pending : records).filter(record =>
+    (record.name + " " + record.status).toLowerCase().includes(query.trim().toLowerCase())
+  );
+
+  function chooseRecord(id) {
+    if (id === selected) return;
+    select(id);
+    setValues({});
+    setTemplateId("");
+    setChannelChoice("sms");
+    setHistory(null);
+    setNotice("");
+    setError("");
+  }
+
+  return <section className="records space-y-4">
+    <header className="flex flex-wrap items-center justify-between gap-4"><div>
     <h1 className="text-xl font-bold">{labels[kind]}</h1>
-    <button className="btn btn-sm" disabled={busy} onClick={() => { setBusy(true); setError(""); reload(v => v + 1); }}>Refresh records</button>
+    <p className="mt-2 text-secondary">{reviews ? "Check the submitted version and record an independent decision." : campaigns ? "Select an existing campaign or start a new brief." : "Manage reusable messages and language variants."}</p></div>
+    <button className="btn btn-sm" disabled={busy} onClick={() => { setBusy(true); setError(""); reload(v => v + 1); }}>Refresh records</button></header>
     {busy && <p role="status">Working…</p>}
     {error && <p role="alert" className="text-error">{error}</p>}
     {notice && <p role="status">{notice}</p>}
-    <fieldset disabled={busy} className="space-y-4">
-      <select className="select select-bordered w-full" aria-label="Organization records" value={selected} onChange={e => { select(e.target.value); setValues({}); setTemplateId(""); setChannelChoice("sms"); setHistory(null); setNotice(""); setError(""); }}>
-        <option value="">{!reviews && can(kind + ":create") ? "New record" : "Select record"}</option>
-        {records.map(r => <option key={r.id} value={r.id}>{r.name} · {r.status}</option>)}
-      </select>
+    <div className="record-layout">
+      <fieldset disabled={busy} className="record-list rounded-xl border border-base-300 bg-base-100 p-4 space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="font-semibold">{reviews ? "Review queue" : campaigns ? "Campaigns" : "Templates"}</h2>
+          <span className="tabular-nums text-secondary">{matches.length} of {records.length}</span>
+        </div>
+        <label className="grid gap-2 font-medium">
+          <span className="sr-only">Find a record</span>
+          <input type="search" className="input input-bordered w-full" placeholder="Filter by name or status"
+            value={query} onChange={e => setQuery(e.target.value)}/>
+        </label>
+        {reviews && <label className="flex items-center gap-2">
+          <input type="checkbox" className="checkbox checkbox-sm checkbox-primary"
+            checked={pendingOnly} onChange={e => setPendingOnly(e.target.checked)}/>
+          Awaiting review ({pending.length})
+        </label>}
+        {canCreate && <button type="button" className="btn btn-outline btn-primary w-full"
+          aria-pressed={!selected} onClick={() => chooseRecord("")}>
+          {campaigns ? "+ New campaign" : "+ New template"}
+        </button>}
+        {!busy && !error && !matches.length && <p className="text-secondary py-4">
+          {query ? "No matching records." : pendingOnly ? "No submissions awaiting review." : "No records yet."}
+        </p>}
+        <ul className="space-y-2">
+          {matches.map(record => {
+            const version = record.latest_version ?? record.versions?.[0];
+            const channels = version?.channels ?? Object.keys(version?.variants ?? {});
+            return <li key={record.id}>
+              <button type="button" className="record-choice" aria-pressed={record.id === selected}
+                onClick={() => chooseRecord(record.id)}>
+                <strong>{record.name}</strong>
+                <span className="flex flex-wrap gap-2 items-center">
+                  <StatusBadge status={record.status}/>
+                  <span className="text-xs text-secondary">{version ? "v" + version.version_number : "No version"}</span>
+                </span>
+                {channels.length > 0 && <span className="text-xs text-secondary uppercase">{channels.join(" · ")}</span>}
+              </button>
+            </li>;
+          })}
+        </ul>
+      </fieldset>
+      <fieldset disabled={busy} className="space-y-4 rounded-xl border border-base-300 bg-base-100 p-6">
+        <label className="grid gap-2 font-medium">Organization records
+          <select className="select select-bordered w-full" aria-label="Organization records" value={selected}
+            onChange={e => chooseRecord(e.target.value)}>
+            <option value="">{canCreate ? "New record" : "Select record"}</option>
+            {records.map(r => <option key={r.id} value={r.id}>{r.name} · {r.status}</option>)}
+          </select>
+        </label>
+        {!row && !canCreate && !busy && !error && <div className="record-intro">
+          <h2 className="font-semibold">{reviews ? "Version review" : "Record details"}</h2>
+          <p className="mt-2 text-secondary">{reviews
+            ? "Select a campaign to check its submitted text, facts and decision history."
+            : "Select a record to inspect its content and versions."}</p>
+        </div>}
       {row && <div><h2 className="font-bold">{row.name} · {row.status}</h2>{row.objective || row.description}
         {latest && <section className="my-3 space-y-2">
           <p>Version {latest.version_number} · {latest.status} · {latest.channels.join(", ")} · {latest.languages.join(", ")}</p>
@@ -186,8 +258,8 @@ function CampaignRecords({ kind, permissions, onNavigateWorkspace }) {
       </>}
       {row?.status !== "cancelled" && <form key={selected + revision} className="grid gap-3" onSubmit={save}>
         {!row && !reviews && can(kind + ":create") && <>
-          <input name="name" placeholder="Record name" className="input input-bordered" required />
-          {campaigns && <input name="objective" placeholder="Objective" className="input input-bordered" required />}
+          <label>Record name<input name="name" placeholder="Record name" className="input input-bordered" required /></label>
+          {campaigns && <label>Objective<input name="objective" placeholder="Objective" className="input input-bordered" required /></label>}
           <Choices name="category" options={["public_awareness", "health", "emergency", "education", "organization"]} />
           <button className="btn btn-primary">Create record</button>
         </>}
@@ -210,7 +282,7 @@ function CampaignRecords({ kind, permissions, onNavigateWorkspace }) {
           {(!campaigns || canTarget) && <button disabled={campaigns && (!segments.some(s=>s.latest_version_id) || preview?.blocked)} className="btn btn-primary">Save version</button>}
         </>}
         {reviews && latest?.status === "submitted" && can("approvals:approve") && <>
-          <textarea className="textarea" name="rationale" placeholder="Review rationale" required />
+          <label>Review rationale<textarea className="textarea" name="rationale" placeholder="Review rationale" required /></label>
           <button className="btn btn-primary" value="approved">Approve version</button>
           <button className="btn" value="changes_requested">Request changes</button>
         </>}
@@ -221,6 +293,7 @@ function CampaignRecords({ kind, permissions, onNavigateWorkspace }) {
         await governance.submitCampaignVersion(row.id, latest.id);
         return "Submitted for independent review.";
       })}>Submit for review</button>}
-    </fieldset>
+      </fieldset>
+    </div>
   </section>;
 }

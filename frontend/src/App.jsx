@@ -1,3 +1,5 @@
+import WorkspaceDialog from "./components/ui/WorkspaceDialog";
+import Landing from "./pages/Landing";
 import OrganizationOverview from "./pages/workspaces/OrganizationOverview";
 import { ProfileEditor } from "./pages/workspaces/OrganizationTools";
 import { useState, useCallback, useEffect, useMemo } from "react";
@@ -32,7 +34,7 @@ const WORKSPACES = {
   "org-settings": OrganizationSettingsWorkspace, audit: AuditWorkspace, platform: PlatformAdministrationWorkspace,
 };
 
-function Dashboard() {
+function Dashboard({ onManageOrganizations }) {
   const { activeOrg, organizations = [], logout, permissions, roles, platformRoles, user, selectOrg } = useAuth();
   const [showOrgModal, setShowOrgModal] = useState(false);
   const [switchingId, setSwitchingId] = useState(null);
@@ -91,9 +93,22 @@ function Dashboard() {
   const navigate = useCallback((target, campaignId) => {
     if (canAccessWorkspace(target, permissions, platformRoles, roles, activeOrg)) {
       setSimulationTarget(target === "distribution" && typeof campaignId === "string" ? {org:activeOrg?.id,campaignId} : null);
+      if (target !== selected) {
+        window.history.replaceState({ workspace: selected }, "");
+        window.history.pushState({ workspace: target }, "");
+      }
       setActiveWorkspace(target);
     }
-  }, [permissions, platformRoles, roles, activeOrg]);
+  }, [permissions, platformRoles, roles, activeOrg, selected]);
+
+  useEffect(() => {
+    const restore = ({ state }) => {
+      setSimulationTarget(null);
+      setActiveWorkspace(navItems.some(item => item.id === state?.workspace) ? state.workspace : defaultWorkspace);
+    };
+    window.addEventListener("popstate", restore);
+    return () => window.removeEventListener("popstate", restore);
+  }, [navItems, defaultWorkspace]);
 
   const displayRoles = [...(platformRoles || []), ...(roles || [])];
   const orgDisplayName = activeOrg?.name || (organizations.length > 0 ? "Select organization context" : "Setup Required (No organization)");
@@ -109,7 +124,7 @@ function Dashboard() {
     >
       {/* Organization Switcher Dialog / Modal */}
       {showOrgModal && (
-        <div role="dialog" aria-modal="true" aria-labelledby="org-switch-modal-title" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
+        <WorkspaceDialog aria-labelledby="org-switch-modal-title" busy={!!switchingId} onDismiss={() => setShowOrgModal(false)}>
           <div className="w-full max-w-lg rounded-xl border border-base-300 bg-base-100 p-6 shadow-xl space-y-4">
             <div className="flex items-center justify-between border-b border-base-300 pb-3">
               <div>
@@ -143,17 +158,17 @@ function Dashboard() {
               })}
             </div>
             <div className="flex items-center justify-between pt-2 border-t border-base-300">
-              <Button variant="outline" size="sm" onClick={() => { setShowOrgModal(false); setActiveWorkspace("overview"); }}>
+              <Button variant="outline" size="sm" onClick={onManageOrganizations}>
                 + Provision New Organization
               </Button>
               <Button variant="ghost" size="sm" onClick={() => setShowOrgModal(false)}>Close</Button>
             </div>
           </div>
-        </div>
+        </WorkspaceDialog>
       )}
 
       {selected === "overview" ? (
-        activeOrg ? <OrganizationOverview key={activeOrg.id} permissions={permissions} onNavigateWorkspace={navigate} /> : <Overview actions={null} onNavigateWorkspace={navigate} />
+        activeOrg ? <OrganizationOverview canOpenStudio={navItems.some(item => item.id === "ai-campaigns")} key={activeOrg.id} permissions={permissions} onNavigateWorkspace={navigate} /> : <Overview actions={null} onNavigateWorkspace={navigate} />
       ) : !activeOrg && selected !== "platform" && selected !== "organization" ? (
         <div className="max-w-2xl mx-auto my-8 p-6 bg-base-100/90 backdrop-blur-sm border border-base-300 rounded-lg shadow-sm space-y-4 text-center">
           <Alert variant="warning" title="Organization Context Required">
@@ -178,7 +193,7 @@ function Dashboard() {
           <Workspace initialCampaignId={simulationTarget?.org === activeOrg?.id ? simulationTarget?.campaignId : undefined} key={activeOrg?.id} onNavigateWorkspace={navigate} permissions={permissions} roles={roles} platformRoles={platformRoles} />
         </ProtectedRoute>
       ) : (
-        activeOrg ? <OrganizationOverview key={activeOrg.id} permissions={permissions} onNavigateWorkspace={navigate} /> : <Overview actions={null} onNavigateWorkspace={navigate} />
+        activeOrg ? <OrganizationOverview canOpenStudio={navItems.some(item => item.id === "ai-campaigns")} key={activeOrg.id} permissions={permissions} onNavigateWorkspace={navigate} /> : <Overview actions={null} onNavigateWorkspace={navigate} />
       )}
     </AppShell>
   );
@@ -190,30 +205,57 @@ function AppRouter() {
   const [verifyEmailAddress, setVerifyEmailAddress] = useState("");
   const [verifyToken, setVerifyToken] = useState(() => typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("verify_token") || "" : "");
   const [resetToken, setResetToken] = useState(() => typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("reset_token") || "" : "");
-  const navigate = useCallback((target) => setRoute(target), []);
+  const navigate = useCallback((target) => {
+    if ([ROUTES.LOGIN, ROUTES.REGISTER, ROUTES.VERIFY_EMAIL, ROUTES.FORGOT_PASSWORD, ROUTES.RESET_PASSWORD].includes(target)) {
+      const path = target === ROUTES.REGISTER ? "/register" : target === ROUTES.LOGIN ? "/login" : "/login?view=" + target;
+      if (window.location.pathname + window.location.search !== path) {
+        window.history.pushState(null, "", path);
+      }
+    }
+    setRoute(target);
+  }, []);
   // Strip one-time auth tokens from the URL after capturing them in state.
-  useEffect(() => { stripAuthTokensFromUrl(); }, []);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const tokenView = params.get("reset_token") ? ROUTES.RESET_PASSWORD : params.get("verify_token") ? ROUTES.VERIFY_EMAIL : null;
+    stripAuthTokensFromUrl();
+    if (tokenView) {
+      const clean = new URL(window.location.href);
+      clean.pathname = "/login";
+      clean.searchParams.set("view", tokenView);
+      window.history.replaceState(null, "", clean);
+    }
+    const restore = () => {
+      setResetToken("");
+      setVerifyToken("");
+      setVerifyEmailAddress("");
+      setRoute(getInitialRoute());
+    };
+    window.addEventListener("popstate", restore);
+    return () => window.removeEventListener("popstate", restore);
+  }, []);
   if (isLoading) return <div className="min-h-screen flex items-center justify-center bg-base-200"><div className="text-center space-y-3"><div className="inline-block w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" /><p className="text-sm text-base-content/60 font-medium">Authenticating institutional session…</p></div></div>;
   if (isAuthenticated) {
     if (route === ROUTES.ORG_SELECT) {
       return (
-        <div className="min-h-screen bg-base-200 py-8">
+        <div className="min-h-screen bg-base-200 py-8 px-4">
           <OrgSelect onSelectComplete={() => navigate(ROUTES.DASHBOARD)} />
         </div>
       );
     }
     return (
       <ProtectedRoute onNavigateToLogin={() => navigate(ROUTES.LOGIN)}>
-        <Dashboard />
+        <Dashboard onManageOrganizations={() => navigate(ROUTES.ORG_SELECT)} />
       </ProtectedRoute>
     );
   }
+  if (route === ROUTES.HOME) return <Landing />;
   return <AuthLayout>
     {route === ROUTES.REGISTER && <Register onNavigateLogin={() => navigate(ROUTES.LOGIN)} onNavigateVerify={(email, token) => { setVerifyEmailAddress(email); if (token) setVerifyToken(token); navigate(ROUTES.VERIFY_EMAIL); }} />}
     {route === ROUTES.VERIFY_EMAIL && <VerifyEmail initialEmail={verifyEmailAddress} initialToken={verifyToken} onNavigateLogin={() => { setVerifyToken(""); navigate(ROUTES.LOGIN); }} />}
     {route === ROUTES.FORGOT_PASSWORD && <ForgotPassword onNavigateLogin={() => navigate(ROUTES.LOGIN)} />}
     {route === ROUTES.RESET_PASSWORD && <ResetPassword initialToken={resetToken} onNavigateLogin={() => { setResetToken(""); navigate(ROUTES.LOGIN); }} />}
-    {(route === ROUTES.LOGIN || route === ROUTES.DASHBOARD) && <Login onNavigateRegister={() => navigate(ROUTES.REGISTER)} onNavigateForgot={() => navigate(ROUTES.FORGOT_PASSWORD)} onNavigateVerify={(email) => { setVerifyEmailAddress(email); navigate(ROUTES.VERIFY_EMAIL); }} onSuccess={() => navigate(ROUTES.DASHBOARD)} />}
+    {(route === ROUTES.LOGIN || route === ROUTES.ORG_SELECT || route === ROUTES.DASHBOARD) && <Login onNavigateRegister={() => navigate(ROUTES.REGISTER)} onNavigateForgot={() => navigate(ROUTES.FORGOT_PASSWORD)} onNavigateVerify={(email) => { setVerifyEmailAddress(email); navigate(ROUTES.VERIFY_EMAIL); }} onSuccess={() => navigate(ROUTES.DASHBOARD)} />}
   </AuthLayout>;
 }
 

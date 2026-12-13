@@ -263,7 +263,7 @@ export default function ContentGenerationSection({
   };
 
   return (
-    <div className="grid gap-6 lg:grid-cols-12">
+    <div className="studio grid gap-4 lg:grid-cols-12">
       {/* Left Form: Brief & Parameters */}
       <div className="lg:col-span-6 space-y-4 rounded-xl border border-base-300 bg-base-100 p-5 shadow-xs">
         <div className="flex items-center justify-between border-b border-base-300 pb-3">
@@ -583,7 +583,7 @@ export default function ContentGenerationSection({
             <div className="space-y-1">
               <span className="text-xs font-medium text-base-content/70">Edit Active Draft:</span>
               <textarea
-                aria-label="Edit Active Draft"
+                dir="auto" aria-label="Edit Active Draft"
                 className="textarea textarea-bordered w-full bg-base-200 text-base-content font-mono text-xs leading-relaxed min-h-[160px]"
                 value={activeDraft}
                 onChange={(e) => setActiveDraft(e.target.value)}
@@ -596,7 +596,7 @@ export default function ContentGenerationSection({
                 <span>{channelConfig.label} Channel Preview</span>
                 <span>{channelConfig.hint}</span>
               </div>
-              <div className="bg-base-100 rounded-lg p-3.5 text-xs leading-relaxed font-mono whitespace-pre-wrap border border-base-300 shadow-xs">
+              <div dir="auto" className="bg-base-100 rounded-lg p-3.5 text-xs leading-relaxed font-mono whitespace-pre-wrap border border-base-300 shadow-xs">
                 {activeDraft}
               </div>
             </div>
@@ -617,6 +617,28 @@ export default function ContentGenerationSection({
             </div>
           )}
 
+        </div>
+
+        {/* Action Bar */}
+        <div className="pt-3 border-t border-base-300 flex flex-wrap items-center justify-between gap-2">
+          <Button variant="ghost" size="sm" disabled={!activeDraft} onClick={handleCopy}>
+            {copied ? "✓ Copied" : "Copy Message"}
+          </Button>
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" onClick={() => onNavigateTab("translation")}>
+              Translate Draft →
+            </Button>
+            <Button variant="primary" size="sm" onClick={() => onNavigateTab("compliance")}>
+              Review & Governance →
+            </Button>
+          </div>
+        </div>
+      </div>
+      <aside className="rounded-xl border border-base-300 bg-base-100 p-5 space-y-4">
+        <h2 className="font-semibold">Draft checks</h2>
+        <p>{channelConfig.label} · {charCount} / {charLimit} characters</p>
+        <progress aria-label="Channel character limit" className={isWithinLimit ? "progress progress-primary" : "progress progress-error"} value={charCount} max={charLimit}/>
+        <p className="text-sm text-secondary">{!activeDraft ? "Write a draft to check the channel limit." : isWithinLimit ? "Within the channel limit. Check facts and placeholders before submitting for review." : "Shorten the draft before review."}</p>
           {!isWithinLimit && activeDraft && (
             <Alert variant="error" title="Channel Limit Exceeded">
               Draft exceeds {channelConfig.label} limit by {charCount - charLimit} characters.
@@ -649,23 +671,7 @@ export default function ContentGenerationSection({
               </div>
             </div>
           )}
-        </div>
-
-        {/* Action Bar */}
-        <div className="pt-3 border-t border-base-300 flex flex-wrap items-center justify-between gap-2">
-          <Button variant="ghost" size="sm" disabled={!activeDraft} onClick={handleCopy}>
-            {copied ? "✓ Copied" : "Copy Message"}
-          </Button>
-          <div className="flex gap-2">
-            <Button variant="outline" size="sm" onClick={() => onNavigateTab("translation")}>
-              Translate Draft →
-            </Button>
-            <Button variant="primary" size="sm" onClick={() => onNavigateTab("compliance")}>
-              Review & Governance →
-            </Button>
-          </div>
-        </div>
-      </div>
+      </aside>
     </div>
   );
 }

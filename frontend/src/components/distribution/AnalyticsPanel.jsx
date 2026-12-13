@@ -239,7 +239,7 @@ export default function AnalyticsPanel({
                   negative={analytics.feedback_summary?.negative || 0}
                 />
 
-                <div className="max-h-72 overflow-y-auto space-y-2 pr-1">
+                <div role="region" aria-label="Audience feedback" tabIndex={0} className="max-h-72 overflow-y-auto space-y-2 pr-1">
                   {filteredFeedback.map((fb) => (
                     <div
                       key={fb.id}

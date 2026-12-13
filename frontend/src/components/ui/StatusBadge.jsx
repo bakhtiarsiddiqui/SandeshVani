@@ -58,7 +58,19 @@ export default function StatusBadge({ status, label, className = '' }) {
     },
   };
 
-  const config = configs[normalized] || configs.draft;
+  const tones = {
+    active: 'bg-success/10 text-success border-success/40',
+    completed: 'bg-success/10 text-success border-success/40',
+    submitted: 'bg-info/10 text-info border-info/40',
+    paused: 'bg-warning/10 text-warning border-warning/40',
+    changes_requested: 'bg-warning/10 text-warning border-warning/40',
+    failed: 'bg-error/10 text-error border-error/40',
+    permanently_failed: 'bg-error/10 text-error border-error/40',
+  };
+  const config = Object.hasOwn(configs, normalized) ? configs[normalized] : {
+    defaultLabel: normalized.replaceAll('_', ' ').replace(/^./, first => first.toUpperCase()) || 'Unknown',
+    className: Object.hasOwn(tones, normalized) ? tones[normalized] : configs.draft.className,
+  };
   const displayLabel = label || config.defaultLabel;
 
   return (

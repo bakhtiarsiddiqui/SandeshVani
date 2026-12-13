@@ -1,3 +1,4 @@
+import { Brand } from "../ui/Brand";
 const ICONS = {
   overview: "M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6",
   audience: "M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z",
@@ -16,7 +17,14 @@ const ICONS = {
   platform: "M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7l8-4z",
 };
 
-const GROUP_ORDER = ["MAIN", "CAMPAIGN OPERATIONS", "GOVERNANCE", "ADMINISTRATION"];
+const GROUPS = {
+  Workspace: ["overview", "ai-campaigns", "campaigns", "content"],
+  Audience: ["audience", "segments", "consent"],
+  Operations: ["approvals", "distribution", "analytics"],
+  Governance: ["organization", "roles", "audit"],
+  System: ["org-settings", "platform"],
+};
+const GROUP_ORDER = Object.keys(GROUPS);
 
 export default function SidebarNavigation({ activeItem = "overview", onNavigate, items = [], className = "" }) {
   const hasGroups = items.some((item) => item.group);
@@ -25,7 +33,7 @@ export default function SidebarNavigation({ activeItem = "overview", onNavigate,
   if (hasGroups) {
     const map = new Map();
     items.forEach((item) => {
-      const g = item.group || "MAIN";
+      const g = GROUP_ORDER.find(key => GROUPS[key].includes(item.id)) || item.group || "MAIN";
       if (!map.has(g)) map.set(g, []);
       map.get(g).push(item);
     });
@@ -44,13 +52,8 @@ export default function SidebarNavigation({ activeItem = "overview", onNavigate,
   }
 
   return (
-    <aside className={"w-64 bg-secondary text-secondary-content border-r border-neutral/40 flex flex-col shrink-0 min-h-screen " + className} aria-label="Sidebar Navigation">
-      <div className="p-4 border-b border-secondary-content/15">
-        <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-neutral text-primary flex items-center justify-center font-bold text-base shadow-xs">S</div>
-          <div><h2 className="text-sm font-bold tracking-tight text-secondary-content leading-none">SandeshVani</h2><p className="text-[10px] text-secondary-content/70 font-medium tracking-wide uppercase mt-1">संदेशवाणी · MVP</p></div>
-        </div>
-      </div>
+    <aside className={"w-64 bg-base-100 text-base-content border-r border-base-300 flex flex-col shrink-0 min-h-screen " + className} aria-label="Sidebar Navigation">
+      <div className="h-16 border-b border-base-300 flex items-center px-5"><Brand/></div>
       <nav className="flex-1 p-3 space-y-3 overflow-y-auto" aria-label="Main Navigation">
         {sections.map((section) => (
           <div key={section.name} className="space-y-1">
@@ -61,13 +64,13 @@ export default function SidebarNavigation({ activeItem = "overview", onNavigate,
               const isActive = activeItem === item.id;
               return (
                 <button
-                  key={item.id}
+                  key={item.id} title={item.label} aria-label={item.label}
                   type="button"
                   onClick={() => onNavigate?.(item.id)}
                   aria-current={isActive ? "page" : undefined}
                   className={"w-full flex items-center gap-3 px-3 py-2 rounded-md text-xs font-medium transition-colors text-left focus-visible:outline-2 focus-visible:outline-primary " + (isActive ? "bg-neutral text-primary font-semibold border-l-4 border-primary pl-2" : "text-secondary-content/85 hover:bg-secondary-content/10 hover:text-secondary-content")}
                 >
-                  <span className={isActive ? "text-primary" : "text-secondary-content/55"}>
+                  <span className={isActive ? "text-primary" : "text-secondary"}>
                     <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d={ICONS[item.id] || "M5 12h14"} />
                     </svg>
@@ -79,7 +82,7 @@ export default function SidebarNavigation({ activeItem = "overview", onNavigate,
           </div>
         ))}
       </nav>
-      <div className="p-3 border-t border-secondary-content/15 text-xs text-secondary-content/70"><div className="px-3 py-1.5 rounded-md bg-secondary-content/10 text-[11px] font-medium flex items-center justify-between"><span>Access:</span><span className="text-secondary-content font-semibold">Assigned roles</span></div></div>
+      <div className="p-3 border-t border-secondary-content/15 text-xs text-secondary-content/70"><div className="px-3 py-1.5 rounded-md bg-secondary-content/10 text-[11px] font-medium flex items-center justify-between"><span>Tenant isolated</span><span className="text-success">●</span></div></div>
     </aside>
   );
 }

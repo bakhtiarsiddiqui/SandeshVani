@@ -4,8 +4,8 @@ import { compareExecutionAnalytics, getExecutionAnalytics } from "../../api/endp
 import Overview from "./Overview";
 
 async function latestAnalytics() {
-  const { items } = await compareExecutionAnalytics(1);
-  return items.length ? getExecutionAnalytics(items[0].execution_id) : null;
+  const { items } = await compareExecutionAnalytics(8);
+  return items.length ? { ...await getExecutionAnalytics(items[0].execution_id), recent: items } : null;
 }
 
 function usePanel(load, allowed) {
@@ -22,16 +22,16 @@ function usePanel(load, allowed) {
   return state;
 }
 
-export default function OrganizationOverview({ permissions, onNavigateWorkspace }) {
+export default function OrganizationOverview({ canOpenStudio, permissions, onNavigateWorkspace }) {
   const [revision, refresh] = useState(0);
   const canRead = permissions.includes("campaigns:read");
   const canAnalyze = permissions.includes("campaigns.analytics.view");
   return <OverviewPanels key={`${revision}:${canRead}:${canAnalyze}`}
-    canRead={canRead} canAnalyze={canAnalyze} permissions={permissions}
+    canOpenStudio={canOpenStudio} canRead={canRead} canAnalyze={canAnalyze} permissions={permissions}
     onNavigateWorkspace={onNavigateWorkspace} retry={() => refresh(v => v + 1)} />;
 }
 
-function OverviewPanels({ canRead, canAnalyze, permissions, onNavigateWorkspace, retry }) {
+function OverviewPanels({ canOpenStudio, canRead, canAnalyze, permissions, onNavigateWorkspace, retry }) {
   const campaignPanel = usePanel(listCampaigns, canRead);
   const analytics = usePanel(latestAnalytics, canAnalyze);
   const campaigns = campaignPanel.data ?? [];
@@ -66,6 +66,7 @@ function OverviewPanels({ canRead, canAnalyze, permissions, onNavigateWorkspace,
         id: c.channel, label: c.channel, total: c.total_messages, delivered: c.delivered,
       })),
     },
+    recent: metrics?.recent,
     approvals,
     campaigns: campaigns.map(c => ({
       ...c, channels: c.latest_version?.channels || [],
@@ -75,7 +76,12 @@ function OverviewPanels({ canRead, canAnalyze, permissions, onNavigateWorkspace,
   };
   return <Overview {...result} isSample={false} live dispatchNotice={dispatchNotice}
     campaignsLoading={campaignPanel.loading} error={campaignError} onRetry={campaignPanel.failed ? retry : undefined}
-    actions={<button className="btn btn-sm" onClick={retry}>Refresh overview</button>}
+    actions={<div className="flex gap-2 flex-wrap">
+      {canOpenStudio &&
+        <button className="btn btn-primary" onClick={() => onNavigateWorkspace("ai-campaigns")}>Open AI studio ↗</button>}
+      {permissions.includes("campaigns:read") &&
+        <button className="btn btn-primary" onClick={() => onNavigateWorkspace("campaigns")}>Open campaigns</button>}
+      <button className="btn btn-sm" onClick={retry}>Refresh overview</button></div>}
     onReview={permissions.includes("approvals:read") ? () => onNavigateWorkspace("approvals") : null}
   />;
 }

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 210" width="800" height="210" role="img" aria-label="Provisional SandeshVani logo options">
+<rect width="800" height="210" rx="20" fill="#111317"/>
+<g fill="#ff7039"><rect x="60" y="35" width="80" height="80" rx="24"/><rect x="260" y="35" width="80" height="80" rx="24"/><rect x="460" y="35" width="80" height="80" rx="24"/><rect x="660" y="35" width="80" height="80" rx="24"/></g>
+<g fill="none" stroke="#100e0c" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+<path d="M78 73v9m11-20v29m11-40v48m11-38v26m11-18v9"/>
+<path d="M283 57h34q6 0 6 6v18q0 6-6 6h-18l-14 11V87h-2q-6 0-6-6V63q0-6 6-6zM291 72h18"/>
+<path d="m482 84 18-22 18 22"/><circle cx="500" cy="59" r="6"/><circle cx="480" cy="88" r="6"/><circle cx="520" cy="88" r="6"/>
+<path d="M696 57h-11a9 9 0 0 0 0 18 9 9 0 0 1 0 18h-9m22-24 12 24 15-36"/>
+</g>
+<g text-anchor="middle" font-family="system-ui,sans-serif" fill="#f5f5f7" font-size="16"><text x="100" y="155">Voice · provisional</text><text x="300" y="155">Message</text><text x="500" y="155">Network</text><text x="700" y="155">Monogram</text></g></svg>

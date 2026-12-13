@@ -20,3 +20,8 @@ describe('StatusBadge component', () => {
   });
 });
 
+
+it.each([['paused', 'Paused'], ['cancelled', 'Cancelled'], ['changes_requested', 'Changes requested'], ['active', 'Active'], [null, 'Unknown']])('preserves %s status', (status, expected) => {
+  render(<StatusBadge status={status} />);
+  expect(screen.getByRole('status')).toHaveTextContent(expected);
+});

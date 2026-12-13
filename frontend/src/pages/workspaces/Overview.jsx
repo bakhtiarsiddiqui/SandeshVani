@@ -1,3 +1,4 @@
+import RunChart from "../../components/dashboard/RunChart";
 import { useState } from 'react';
 import { useAuth } from '../../context';
 import PageHeader from '../../components/layout/PageHeader';
@@ -48,6 +49,7 @@ const COLUMNS = [
 ];
 
 export default function Overview({
+  recent,
   stats,
   dispatch,
   approvals,
@@ -239,6 +241,7 @@ export default function Overview({
         </div>
       )}
 
+      {recent && <RunChart items={recent} />}
       <section aria-labelledby="recent-title" className="space-y-3">
         <h2 id="recent-title" className="text-base font-bold">Recent campaigns</h2>
         <DataTable

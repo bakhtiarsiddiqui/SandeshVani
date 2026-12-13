@@ -1,3 +1,4 @@
+import { Brand, ThemeSwitch } from "../../components/ui/Brand";
 import { useState } from "react";
 import { useAuth } from "../../context";
 import Button from "../../components/ui/Button";
@@ -61,11 +62,12 @@ const OrgSelect = ({ onSelectComplete }) => {
   };
 
   return (
-    <div className="glow max-w-2xl mx-auto my-8 p-6 bg-base-100/90 backdrop-blur-sm border border-base-300 rounded-lg shadow-sm space-y-6">
+    <div className="max-w-2xl mx-auto my-8 p-8 bg-base-100 border border-base-300 rounded-2xl shadow-sm space-y-6">
       <div>
-        <h1 className="text-xl font-bold text-base-content">Institutional Organizations</h1>
+        <div className="flex items-center justify-between mb-8"><Brand/><ThemeSwitch/></div>
+        <h1 className="text-3xl font-bold">Organization workspaces</h1>
         <p className="text-sm text-base-content/70 mt-1">
-          Select an active tenant context to manage campaigns, audiences, and dispatch.
+          Choose an organization to manage its campaigns and contacts.
         </p>
       </div>
 
@@ -132,6 +134,7 @@ const OrgSelect = ({ onSelectComplete }) => {
         )}
       </div>
 
+      <button className="btn btn-ghost" onClick={onSelectComplete}>Back to workspace</button>
       <div className="pt-4 border-t border-base-300">
         {!showCreateForm ? (
           <Button

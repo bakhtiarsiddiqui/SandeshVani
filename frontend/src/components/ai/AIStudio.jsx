@@ -202,7 +202,7 @@ export default function AIStudio({ permissions: propPermissions, onNavigateWorks
                 <span>{tab.label}</span>
                 <span
                   className={`hidden sm:inline-block text-[10px] px-1.5 py-0.2 rounded font-normal ${
-                    isActive ? "bg-primary/20 text-primary" : "bg-base-300/80 text-base-content/60"
+                    isActive ? "bg-primary text-primary-content" : "bg-base-300/80 text-base-content/60"
                   }`}
                 >
                   {tab.badge}
