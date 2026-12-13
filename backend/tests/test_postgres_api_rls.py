@@ -23,6 +23,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.core.config import Settings, get_settings
+from app.core.demographics import ENABLED
 from app.db.session import get_db
 from app.main import create_app
 from app.models.audience_member import AudienceMember
@@ -52,8 +53,8 @@ def _url_for(
     return url.render_as_string(hide_password=False)
 
 
-@pytest.fixture
-async def pg_api_runtime(tmp_path):
+@pytest.fixture(name="pg_api_runtime")
+async def isolated_pg_runtime(tmp_path, request):
     """Migrate a disposable database and expose only a restricted app DSN."""
     database = f"sv_api_rls_{uuid.uuid4().hex[:12]}"
     role = f"sv_api_app_{uuid.uuid4().hex[:10]}"
@@ -96,7 +97,7 @@ async def pg_api_runtime(tmp_path):
         }
     )
     migration = subprocess.run(
-        [sys.executable, "-m", "alembic", "upgrade", "head"],
+        [sys.executable, "-m", "alembic", "upgrade", getattr(request, "param", "head")],
         cwd=BACKEND_DIR,
         env=env,
         text=True,
@@ -162,6 +163,7 @@ async def pg_api_runtime(tmp_path):
     try:
         yield {
             "database": database,
+            "revision": getattr(request, "param", "head"),
             "role": role,
             "runtime_url": runtime_url,
             "engine": engine,
@@ -207,6 +209,14 @@ async def _register_and_verify(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "pg_api_runtime",
+    [
+        "0019_audience_demographics" if ENABLED else "0017_milestone3_distribution",
+        "head",
+    ],
+    indirect=True,
+)
 async def test_postgres_rls_api_paths(
     pg_api_runtime,
 ):
@@ -262,6 +272,24 @@ async def test_postgres_rls_api_paths(
             "X-CSRF-Token": csrf_token,
         }
 
+        for action in ("selected", "refresh", "login"):
+            if action != "selected":
+                body = {
+                    "email": "rls-owner@example.com",
+                    "password": "PostgresApiPassword123!",
+                }
+                result = await client.post(
+                    f"/api/v1/auth/{action}", json=body if action == "login" else None
+                )
+                assert result.status_code == 200, result.text
+                headers["Authorization"] = "Bearer " + result.json()["access_token"]
+                headers["X-CSRF-Token"] = result.json()["csrf_token"]
+            auth = {"Authorization": headers["Authorization"]}
+            me = (await client.get("/api/v1/auth/me", headers=auth)).json()
+            assert me["active_organization"]["id"] == organization_id
+            assert [o["id"] for o in me["organizations"]] == [organization_id]
+            assert "campaigns:create" in me["permissions"]
+            assert "campaigns:content:update" in me["permissions"]
         created = await client.post(
             "/api/v1/audiences",
             headers=headers,

@@ -10,6 +10,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.audience_member import AudienceMember
+from app.models.distribution import CampaignSchedule
 from app.models.governance import (
     AudienceSegment,
     AudienceSegmentVersion,
@@ -31,8 +32,9 @@ from app.schemas.governance import (
     SegmentVersionCreate,
     TemplateVersionCreate,
 )
+from app.services.campaign_text import record_fact_review, validate_submission
 from app.services.segment_filters import (
-    compile_segment_filter,
+    preview_filter,
     validate_segment_filter,
 )
 
@@ -197,10 +199,12 @@ class GovernanceService:
         actor_id: uuid.UUID,
     ) -> AudienceSegmentVersion:
         segment = await self.session.scalar(
-            select(AudienceSegment).where(
+            select(AudienceSegment)
+            .where(
                 AudienceSegment.organization_id == self.organization_id,
                 AudienceSegment.id == segment_id,
             )
+            .with_for_update()
         )
         if segment is None or segment.status != "active":
             raise HTTPException(
@@ -259,11 +263,10 @@ class GovernanceService:
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Segment version not found",
             )
-        expression = compile_segment_filter(version.filter_ast)
+        expression = preview_filter(version.filter_ast)
         matched = await self.session.scalar(
             select(func.count(AudienceMember.id)).where(
                 AudienceMember.organization_id == self.organization_id,
-                AudienceMember.status == "active",
                 expression,
             )
         )
@@ -357,16 +360,59 @@ class GovernanceService:
 
     async def _campaign(self, campaign_id: uuid.UUID) -> Campaign:
         campaign = await self.session.scalar(
-            select(Campaign).where(
+            select(Campaign)
+            .where(
                 Campaign.organization_id == self.organization_id,
                 Campaign.id == campaign_id,
             )
+            .with_for_update()
         )
         if campaign is None:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Campaign not found",
             )
+        if campaign.status == "cancelled":
+            raise HTTPException(status_code=409, detail="Campaign is cancelled")
+        return campaign
+
+    async def cancel_campaign(self, campaign_id: uuid.UUID, actor_id: uuid.UUID):
+        campaign = await self._campaign(campaign_id)
+        versions = select(CampaignVersion.id).where(
+            CampaignVersion.organization_id == self.organization_id,
+            CampaignVersion.campaign_id == campaign_id,
+        )
+        running = await self.session.scalar(
+            select(CampaignExecution.id)
+            .where(
+                CampaignExecution.organization_id == self.organization_id,
+                CampaignExecution.campaign_version_id.in_(versions),
+                CampaignExecution.status.in_(
+                    ["queued", "scheduled", "processing", "paused"]
+                ),
+            )
+            .limit(1)
+        )
+        scheduled = await self.session.scalar(
+            select(CampaignSchedule.id)
+            .where(
+                CampaignSchedule.organization_id == self.organization_id,
+                CampaignSchedule.campaign_id == campaign_id,
+                CampaignSchedule.status.in_(["active", "paused"]),
+            )
+            .limit(1)
+        )
+        if running or scheduled:
+            raise HTTPException(
+                status_code=409, detail="Cancel active schedules and executions first"
+            )
+        campaign.status = "cancelled"
+        await self._audit(
+            actor_id=actor_id,
+            action="campaign.cancelled",
+            entity_type="campaign",
+            entity_id=campaign_id,
+        )
         return campaign
 
     async def create_campaign_version(
@@ -377,10 +423,15 @@ class GovernanceService:
     ) -> CampaignVersion:
         campaign = await self._campaign(campaign_id)
         segment = await self.session.scalar(
-            select(AudienceSegmentVersion).where(
+            select(AudienceSegmentVersion)
+            .where(
                 AudienceSegmentVersion.organization_id == self.organization_id,
                 AudienceSegmentVersion.id == values.segment_version_id,
+                AudienceSegment.id == AudienceSegmentVersion.segment_id,
+                AudienceSegment.organization_id == self.organization_id,
+                AudienceSegment.status == "active",
             )
+            .with_for_update()
         )
         if segment is None:
             raise HTTPException(
@@ -423,10 +474,21 @@ class GovernanceService:
                 CampaignVersion.campaign_id == campaign_id,
             )
         )
+        # Apply edits only as part of the new draft. Existing approved snapshots
+        # stay immutable.
+        if values.name is not None:
+            campaign.name = values.name.strip()
+        if values.objective is not None:
+            campaign.objective = values.objective.strip()
         snapshot = {
             "campaign": {
                 "name": campaign.name,
                 "objective": campaign.objective,
+                **values.model_dump(
+                    mode="json",
+                    include={"description", "start_date", "end_date"},
+                    exclude_none=True,
+                ),
             },
             "purpose_code": campaign.purpose_code,
             "channels": list(values.channels),
@@ -436,7 +498,15 @@ class GovernanceService:
             "template_version_id": str(template.id) if template else None,
             "template_content_hash": template.content_hash if template else None,
             "rendered_variants": values.rendered_variants,
+            **(
+                {"campaign_values": values.campaign_values}
+                if values.campaign_values
+                else {}
+            ),
         }
+        if values.brief_facts:
+            snapshot["brief_facts"] = values.brief_facts.model_dump()
+            record_fact_review(snapshot)
         version = CampaignVersion(
             organization_id=self.organization_id,
             campaign_id=campaign_id,
@@ -506,6 +576,7 @@ class GovernanceService:
         )
         snapshot = dict(source.content_snapshot)
         snapshot["rendered_variants"] = values.rendered_variants
+        record_fact_review(snapshot)
         version = CampaignVersion(
             organization_id=self.organization_id,
             campaign_id=campaign_id,
@@ -559,6 +630,10 @@ class GovernanceService:
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Campaign version content hash verification failed",
             )
+        try:
+            validate_submission(version.content_snapshot)
+        except ValueError as error:
+            raise HTTPException(409, str(error)) from error
         version.status = "submitted"
         version.submitted_by = actor_id
         version.submitted_at = datetime.now(UTC)
@@ -654,6 +729,7 @@ class GovernanceService:
         version_id: uuid.UUID,
         actor_id: uuid.UUID,
     ) -> CampaignExecution:
+        await self._campaign(campaign_id)
         version = await self.session.scalar(
             select(CampaignVersion).where(
                 CampaignVersion.organization_id == self.organization_id,

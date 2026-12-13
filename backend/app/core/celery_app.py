@@ -11,6 +11,8 @@ celery_app = Celery(
         "app.workers.audience_import_tasks",
         "app.workers.campaign_distribution_tasks",
         "app.workers.outbox_publisher",
+        "app.distribution.tasks",
+        "ai.worker_tasks",
     ],
 )
 celery_app.conf.update(
@@ -31,6 +33,14 @@ celery_app.conf.update(
         "cleanup-expired-audience-import-files": {
             "task": "app.workers.audience_import_tasks.cleanup_expired_audience_files",
             "schedule": 86400.0,
+        },
+        "poll-ai-generation-jobs": {
+            "task": "ai.worker_tasks.poll_ai_generation_jobs",
+            "schedule": 5.0,
+        },
+        "poll-milestone3-distribution": {
+            "task": "app.distribution.tasks.poll_distribution_jobs",
+            "schedule": 5.0,
         },
     },
 )

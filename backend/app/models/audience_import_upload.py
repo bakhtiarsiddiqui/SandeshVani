@@ -13,7 +13,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.models.base import Base, UUIDPrimaryKeyMixin
+from app.models.base import Base, UUIDPrimaryKeyMixin, personal_owner_column
 
 
 class AudienceImportUpload(Base, UUIDPrimaryKeyMixin):
@@ -27,10 +27,20 @@ class AudienceImportUpload(Base, UUIDPrimaryKeyMixin):
             "length(sha256) = 64",
             name="ck_audience_import_uploads_sha256_length",
         ),
+        CheckConstraint(
+            "(organization_id IS NOT NULL AND user_id IS NULL) OR "
+            "(organization_id IS NULL AND user_id IS NOT NULL)",
+            name="ck_audience_import_uploads_owner_xor",
+        ),
         UniqueConstraint(
             "organization_id",
             "id",
             name="uq_audience_import_uploads_org_id",
+        ),
+        UniqueConstraint(
+            "user_id",
+            "id",
+            name="uq_audience_import_uploads_user_id",
         ),
         Index(
             "ix_audience_import_uploads_org_created",
@@ -43,11 +53,22 @@ class AudienceImportUpload(Base, UUIDPrimaryKeyMixin):
             "retention_expires_at",
             "file_deleted_at",
         ),
+        Index(
+            "ix_audience_import_uploads_user_retention",
+            "user_id",
+            "retention_expires_at",
+            "file_deleted_at",
+        ),
     )
 
-    organization_id: Mapped[uuid.UUID] = mapped_column(
+    organization_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("organizations.id", ondelete="CASCADE"),
-        nullable=False,
+        nullable=True,
+    )
+    __dual_owner__ = True
+    user_id = personal_owner_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=True,
     )
     uploaded_by_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"),

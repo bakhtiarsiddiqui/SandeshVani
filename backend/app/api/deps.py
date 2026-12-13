@@ -10,12 +10,13 @@ from jwt.exceptions import PyJWTError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
+from app.core.ownership import INDIVIDUAL_PERMISSIONS, OwnerScope
 from app.core.security import (
     ensure_utc,
     verify_access_token,
     verify_csrf_token,
 )
-from app.db.session import get_db, set_tenant_context
+from app.db.session import get_db, set_individual_context, set_tenant_context
 from app.models.membership import Membership
 from app.models.organization import Organization
 from app.models.user import User
@@ -24,6 +25,8 @@ from app.repositories.organization_repo import OrganizationRepository
 from app.repositories.role_repo import RoleRepository
 from app.repositories.session_repo import SessionRepository
 from app.repositories.user_repo import UserRepository
+
+INDIVIDUAL_WORKSPACES_ENABLED = False
 
 security_bearer = HTTPBearer(auto_error=False)
 
@@ -50,6 +53,33 @@ class TenantContext:
         self.organization = organization
         self.membership = membership
         self.permissions = permissions
+
+
+class WorkspaceContext:
+    """Unified request scope for either an organization tenant or an individual user."""
+
+    def __init__(
+        self,
+        *,
+        user: User,
+        organization: Organization | None = None,
+        membership: Membership | None = None,
+        permissions: list[str] | None = None,
+    ):
+        self.user = user
+        self.organization = organization
+        self.membership = membership
+        self.permissions = list(permissions or [])
+        self.organization_id = organization.id if organization else None
+        self.user_id = None if organization else user.id
+        self.scope = OwnerScope(
+            organization_id=self.organization_id,
+            user_id=self.user_id,
+        )
+
+    @property
+    def is_individual(self) -> bool:
+        return self.organization is None
 
 
 async def get_current_user(
@@ -109,35 +139,17 @@ async def get_current_user(
             detail="Account is inactive or suspended",
         )
 
+    if auth_session.context_mode == "individual":
+        org_id = None
+
     return AuthContext(user=user, session_id=session_id, org_id=org_id)
 
 
-async def get_tenant_context(
-    auth_ctx: Annotated[AuthContext, Depends(get_current_user)],
-    session: Annotated[AsyncSession, Depends(get_db)],
-    x_organization_id: Annotated[str | None, Header()] = None,
+async def _resolve_organization_context(
+    auth_ctx: AuthContext,
+    session: AsyncSession,
+    target_org_id: uuid.UUID,
 ) -> TenantContext:
-    target_org_id = None
-    if x_organization_id:
-        try:
-            target_org_id = uuid.UUID(x_organization_id)
-        except ValueError as err:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Invalid X-Organization-ID header format",
-            ) from err
-    elif auth_ctx.org_id:
-        target_org_id = auth_ctx.org_id
-
-    if not target_org_id:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=(
-                "No organization context selected. Provide X-Organization-ID"
-                " or authenticate within an organization."
-            ),
-        )
-
     # Establish transaction-local PostgreSQL tenant context before querying
     # tenant-protected membership records (so RLS allows reading this org's data)
     await set_tenant_context(session, target_org_id)
@@ -171,6 +183,85 @@ async def get_tenant_context(
         membership=membership,
         permissions=permissions,
     )
+
+
+def _parse_org_header(x_organization_id: str | None) -> uuid.UUID | None:
+    if not x_organization_id or not x_organization_id.strip():
+        return None
+    try:
+        return uuid.UUID(x_organization_id.strip())
+    except ValueError as err:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid X-Organization-ID header format",
+        ) from err
+
+
+async def get_tenant_context(
+    auth_ctx: Annotated[AuthContext, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_db)],
+    x_organization_id: Annotated[str | None, Header()] = None,
+) -> TenantContext:
+    target_org_id = _parse_org_header(x_organization_id) or auth_ctx.org_id
+
+    if not target_org_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                "No organization context selected. Provide X-Organization-ID"
+                " or authenticate within an organization."
+            ),
+        )
+
+    return await _resolve_organization_context(auth_ctx, session, target_org_id)
+
+
+async def get_workspace_context(
+    auth_ctx: Annotated[AuthContext, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_db)],
+    x_organization_id: Annotated[str | None, Header()] = None,
+) -> WorkspaceContext:
+    """Resolve either an active organization tenant or the authenticated user's
+    personal workspace."""
+    target_org_id = _parse_org_header(x_organization_id) or auth_ctx.org_id
+    if target_org_id is not None:
+        tenant_ctx = await _resolve_organization_context(
+            auth_ctx, session, target_org_id
+        )
+        return WorkspaceContext(
+            user=auth_ctx.user,
+            organization=tenant_ctx.organization,
+            membership=tenant_ctx.membership,
+            permissions=tenant_ctx.permissions,
+        )
+
+    if not INDIVIDUAL_WORKSPACES_ENABLED:
+        raise HTTPException(status_code=400, detail="Select an active organization")
+    await set_individual_context(session, auth_ctx.user.id)
+    return WorkspaceContext(
+        user=auth_ctx.user,
+        organization=None,
+        membership=None,
+        permissions=list(INDIVIDUAL_PERMISSIONS),
+    )
+
+
+def require_workspace_permissions(*required_permissions: str) -> Callable:
+    """Enforce required capabilities in either organization or individual mode."""
+
+    def check_workspace_permissions(
+        workspace_ctx: Annotated[WorkspaceContext, Depends(get_workspace_context)],
+    ) -> WorkspaceContext:
+        user_perms = set(workspace_ctx.permissions)
+        missing = [p for p in required_permissions if p not in user_perms]
+        if missing:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Required permission missing: {', '.join(missing)}",
+            )
+        return workspace_ctx
+
+    return check_workspace_permissions
 
 
 def require_permissions(*required_permissions: str) -> Callable:

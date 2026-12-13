@@ -4,7 +4,20 @@
 **Format:** JSON over HTTPS  
 **Contract source of truth:** FastAPI-generated OpenAPI plus reviewed schemas
 
-This is a resource/endpoint inventory, not final Pydantic schemas. Request/response fields, idempotency semantics and error codes must be finalized before frontend integration.
+## Organization release routes on schema 0017
+
+Use the running development API at `/docs` for current schemas. The broader planning inventory below includes proposed routes. Use bearer authorization for protected routes, the selected organization and the session CSRF token on mutations.
+
+| Area | Implemented paths relative to /api/v1 |
+| --- | --- |
+| Session | POST /auth/login, /auth/select-org, /auth/refresh, /auth/logout. GET /auth/me. PATCH /auth/me accepts only full_name. |
+| Team | GET and POST /organizations/{id}/members. GET /organizations/{id}/roles. POST /organizations/{id}/members/{member_id}/roles accepts role_id. DELETE the same path with /{role_id} appended. |
+| Contacts | GET and POST /audiences. PATCH /audiences/{id}. POST /audiences/imports as multipart file. GET /audiences/imports/{job_id} and its /errors page. |
+| Governance | GET and POST /governance/segments, /governance/templates and /governance/campaigns. POST /{id}/versions under each collection. Campaign version dates are optional ISO dates in the immutable snapshot. |
+| Review | GET /governance/campaigns/{id}. POST /governance/campaigns/{id}/versions/{version_id}/submit or /approval. An independent reviewer supplies decision and rationale. POST /governance/campaigns/{id}/cancel after stopping active schedules and executions. |
+| Evidence | POST /governance/consent/processing-basis, /channel-events or /suppressions under the same prefix. GET /governance/audit. |
+| AI | See [browser and service paths](../ai/api.md). |
+| Simulation | POST /distribution/campaigns/{id}/execute. GET /distribution/schedules, /distribution/messages, /distribution/messages/{id}/events, /distribution/analytics/{execution_id} and its /export resource with format=csv or json. |
 
 ## 1. Conventions
 

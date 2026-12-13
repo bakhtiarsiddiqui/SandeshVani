@@ -1,4 +1,5 @@
 import uuid
+from typing import Literal
 
 from pydantic import BaseModel, EmailStr
 
@@ -44,12 +45,13 @@ class TokenResponse(BaseModel):
 class LoginResponse(TokenResponse):
     user: UserResponse
     active_organization: OrganizationResponse | None = None
+    context_mode: Literal["individual", "organization"] = "individual"
     roles: list[RoleResponse] = []
     permissions: list[str] = []
 
 
 class SelectOrgRequest(BaseModel):
-    organization_id: uuid.UUID
+    organization_id: uuid.UUID | None = None
 
 
 class PasswordRecoveryRequest(BaseModel):
@@ -64,6 +66,7 @@ class PasswordResetRequest(BaseModel):
 class AuthMeResponse(BaseModel):
     user: UserResponse
     active_organization: OrganizationResponse | None = None
+    context_mode: Literal["individual", "organization"] = "individual"
     organizations: list[OrganizationResponse] = []
     roles: list[RoleResponse] = []
     permissions: list[str] = []

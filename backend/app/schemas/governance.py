@@ -1,10 +1,13 @@
 import uuid
+from datetime import date
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-Channel = Literal["email", "sms", "whatsapp", "push"]
-Language = Literal["en", "hi"]
+from ai.schemas import KeyFacts
+
+Channel = Literal["email", "sms", "whatsapp", "push", "web_broadcast"]
+Language = Literal["en", "hi", "mr", "pa", "ta", "te", "bn", "gu", "kn"]
 BasisCode = Literal[
     "consent",
     "legitimate_use",
@@ -74,19 +77,30 @@ class TemplateVersionCreate(BaseModel):
     @model_validator(mode="after")
     def validate_variants(self):
         validate_content_variants(self.variants)
+        from app.services.campaign_text import render
+
+        for languages in self.variants.values():
+            for content in languages.values():
+                values = [content] if isinstance(content, str) else content.values()
+                for value in values:
+                    if (
+                        isinstance(value, str)
+                        and "unsupported" in render(value, {})["missing"].values()
+                    ):
+                        raise ValueError("Unsupported template placeholder")
         return self
 
 
 def validate_content_variants(variants: dict[str, dict[str, Any]]) -> None:
-    allowed_channels = {"email", "sms", "whatsapp", "push"}
-    allowed_languages = {"en", "hi"}
+    allowed_channels = {"email", "sms", "whatsapp", "push", "web_broadcast"}
+    allowed_languages = {"en", "hi", "mr", "pa", "ta", "te", "bn", "gu", "kn"}
     if not variants or set(variants) - allowed_channels:
         raise ValueError("variants must contain only supported communication channels")
     for channel, language_variants in variants.items():
         if not isinstance(language_variants, dict) or not language_variants:
             raise ValueError(f"{channel} must contain explicit language variants")
         if set(language_variants) - allowed_languages:
-            raise ValueError("Only explicit English and Hindi variants are supported")
+            raise ValueError("Unsupported content language")
         for language, content in language_variants.items():
             if language not in allowed_languages:
                 raise ValueError("Unsupported content language")
@@ -107,14 +121,33 @@ class CampaignCreate(BaseModel):
 
 
 class CampaignVersionCreate(BaseModel):
-    channels: list[Channel] = Field(min_length=1, max_length=4)
-    languages: list[Language] = Field(min_length=1, max_length=2)
+    brief_facts: KeyFacts | None = None
+    campaign_values: dict[str, str] = Field(default_factory=dict, max_length=12)
+
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    objective: str | None = Field(default=None, min_length=1, max_length=500)
+    description: str | None = Field(default=None, max_length=2000)
+    start_date: date | None = None
+    end_date: date | None = None
+    channels: list[Channel] = Field(min_length=1, max_length=5)
+    languages: list[Language] = Field(min_length=1, max_length=9)
     segment_version_id: uuid.UUID
     template_version_id: uuid.UUID | None = None
     rendered_variants: dict[str, dict[str, Any]]
 
     @model_validator(mode="after")
     def validate_campaign_snapshot(self):
+        from app.services.campaign_text import CAMPAIGN, INVALID
+
+        if any(
+            k not in CAMPAIGN or not v.strip() or len(v) > 500 or INVALID.search(v)
+            for k, v in self.campaign_values.items()
+        ):
+            raise ValueError("Invalid campaign placeholder value")
+        if any(v is not None and not v.strip() for v in (self.name, self.objective)):
+            raise ValueError("Campaign name and objective must not be blank")
+        if self.start_date and self.end_date and self.end_date < self.start_date:
+            raise ValueError("End date cannot precede start date")
         if len(set(self.channels)) != len(self.channels):
             raise ValueError("channels must be unique")
         if len(set(self.languages)) != len(self.languages):
@@ -159,7 +192,7 @@ class SegmentPreviewResponse(BaseModel):
 class CampaignExecutionResponse(BaseModel):
     id: uuid.UUID
     campaign_version_id: uuid.UUID
-    execution_mode: Literal["mock"]
+    execution_mode: Literal["mock", "hybrid_sim"]
     status: str
     target_recipients: int
     eligible_recipients: int

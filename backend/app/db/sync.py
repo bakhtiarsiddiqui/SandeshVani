@@ -1,9 +1,34 @@
+import uuid
 from collections.abc import Callable
 from typing import Any
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session, sessionmaker
+
+
+def set_sync_scope_context(
+    session: Session,
+    *,
+    organization_id: uuid.UUID | None = None,
+    user_id: uuid.UUID | None = None,
+) -> None:
+    """Set transaction-local PostgreSQL ownership GUCs on a sync SQLAlchemy session."""
+    if (organization_id is None) == (user_id is None):
+        raise ValueError("Exactly one of organization_id or user_id must be provided")
+    session.info["current_org"] = organization_id
+    session.info["current_user"] = user_id
+    if session.bind is not None and session.bind.dialect.name == "postgresql":
+        session.execute(
+            text(
+                "SELECT set_config('app.current_org', :org_id, true), "
+                "set_config('app.current_user', :user_id, true)"
+            ),
+            {
+                "org_id": str(organization_id) if organization_id else "",
+                "user_id": str(user_id) if user_id else "",
+            },
+        )
 
 
 def create_sync_session_factory(

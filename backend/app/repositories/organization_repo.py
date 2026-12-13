@@ -3,6 +3,7 @@ import uuid
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db.session import set_tenant_context
 from app.models.membership import Membership
 from app.models.organization import Organization
 
@@ -41,5 +42,33 @@ class OrganizationRepository:
                 Organization.status == "active",
             )
         )
+        stmt = stmt.order_by(Organization.created_at, Organization.id)
+        if self.session.get_bind().dialect.name == "postgresql":
+            # Membership RLS requires a tenant even before the first selection.
+            # Probe only active IDs and return only the caller's memberships.
+            ids = await self.session.scalars(
+                select(Organization.id)
+                .where(Organization.status == "active")
+                .order_by(Organization.created_at, Organization.id)
+            )
+            found = []
+            previous = self.session.info.copy()
+            savepoint = await self.session.begin_nested()
+            try:
+                for org_id in ids:
+                    await set_tenant_context(self.session, org_id)
+                    org = await self.session.scalar(
+                        stmt.where(Organization.id == org_id)
+                    )
+                    if org:
+                        found.append(org)
+            finally:
+                # Roll back SET LOCAL as well as restoring diagnostic state.
+                await savepoint.rollback()
+                for key in ("current_org", "current_user"):
+                    self.session.info.pop(key, None)
+                    if key in previous:
+                        self.session.info[key] = previous[key]
+            return found
         result = await self.session.execute(stmt)
         return list(result.scalars().all())

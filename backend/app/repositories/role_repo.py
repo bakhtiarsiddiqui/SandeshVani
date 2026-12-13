@@ -49,6 +49,23 @@ BASELINE_PERMISSIONS = [
     ("distribution:mock_execute", "Execute mock campaign dispatch"),
     ("analytics:read", "View campaign and delivery analytics"),
     ("audit:read", "View audit logs"),
+    (
+        "ai.redaction.override",
+        "Authorize one AI job to proceed after redaction failure",
+    ),
+    # Milestone 3 — Distribution, Analytics & Hybrid Simulation
+    (
+        "campaigns.distribution.manage",
+        "Schedule, execute, pause, resume and track campaign distribution",
+    ),
+    (
+        "campaigns.analytics.view",
+        "View delivery, engagement, feedback and campaign analytics",
+    ),
+    (
+        "campaigns.simulation.manage",
+        "Configure and run hybrid simulation settings and profiles",
+    ),
 ]
 
 # Baseline role grants
@@ -88,6 +105,10 @@ ROLE_PERMISSIONS_MAP = {
         "distribution:mock_execute",
         "analytics:read",
         "audit:read",
+        "ai.redaction.override",
+        "campaigns.distribution.manage",
+        "campaigns.analytics.view",
+        "campaigns.simulation.manage",
     ],
     "Campaign Manager": [
         "organization:read",
@@ -107,6 +128,9 @@ ROLE_PERMISSIONS_MAP = {
         "localization:read",
         "distribution:mock_execute",
         "analytics:read",
+        "campaigns.distribution.manage",
+        "campaigns.analytics.view",
+        "campaigns.simulation.manage",
     ],
     "Communication Team": [
         "organization:read",
@@ -119,6 +143,7 @@ ROLE_PERMISSIONS_MAP = {
         "localization:read",
         "localization:update",
         "analytics:read",
+        "campaigns.analytics.view",
     ],
     "Approver": [
         "organization:read",
@@ -127,6 +152,7 @@ ROLE_PERMISSIONS_MAP = {
         "approvals:approve",
         "approvals:reject",
         "analytics:read",
+        "campaigns.analytics.view",
     ],
 }
 

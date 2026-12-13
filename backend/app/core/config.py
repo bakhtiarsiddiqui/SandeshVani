@@ -1,3 +1,4 @@
+import secrets
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -12,7 +13,6 @@ _INSECURE_CSRF_SECRETS = {
     "",
     "change-me",
     "changeme",
-    "dev_csrf_secret_32_bytes_minimum_key_change_in_prod",
 }
 
 
@@ -35,6 +35,12 @@ class Settings(BaseSettings):
     dev_mail_smtp_password: str = ""
     dev_mail_from: str = "no-reply@sandeshvani.local"
     # Production transactional email (Resend)
+    ai_embedded_worker: bool = True
+    gmail_client_id: str = ""
+    gmail_client_secret: str = Field(default="", repr=False)
+    gmail_redirect_uri: str = ""
+    gmail_token_key: str = Field(default="", repr=False)
+    gmail_live_enabled: bool = False
     resend_api_key: str = ""
     auth_email_from: str = ""
     frontend_base_url: str = "https://sandeshvani.vercel.app"
@@ -57,7 +63,7 @@ class Settings(BaseSettings):
     database_url: str = ""
     postgres_db: str = "sandeshvani"
     postgres_user: str = "sandeshvani_app"
-    postgres_password: str = "local_dev_change_me"
+    postgres_password: str = Field(default="", repr=False)
     postgres_host: str = "localhost"
     postgres_port: int = 5432
 
@@ -83,12 +89,16 @@ class Settings(BaseSettings):
     cookie_secure: bool = False
     cookie_samesite: str = "lax"
     cookie_domain: str | None = None
-    csrf_secret: str = "dev_csrf_secret_32_bytes_minimum_key_change_in_prod"
+    csrf_secret: str = Field(default="", repr=False)
 
     # CORS
     allowed_origins: list[str] = [
         "http://localhost:5173",
         "http://127.0.0.1:5173",
+        "http://localhost:5174",
+        "http://127.0.0.1:5174",
+        "http://localhost:4173",
+        "http://127.0.0.1:4173",
         "http://localhost:3000",
     ]
 
@@ -108,6 +118,7 @@ class Settings(BaseSettings):
             self._validate_jwt_key_pair()
             if (
                 self.csrf_secret.strip().lower() in _INSECURE_CSRF_SECRETS
+                or self.csrf_secret.strip().lower().startswith("dev_csrf_")
                 or len(self.csrf_secret.encode()) < 32
             ):
                 raise ValueError(
@@ -124,6 +135,8 @@ class Settings(BaseSettings):
                 raise ValueError(
                     "ENABLE_LOCAL_MAIL_SINK must be disabled in production"
                 )
+        elif not self.csrf_secret or self.csrf_secret == "<generate-random-secret>":
+            self.csrf_secret = secrets.token_urlsafe(32)
         return self
 
     def _validate_jwt_key_pair(self) -> None:

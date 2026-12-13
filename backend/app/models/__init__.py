@@ -5,6 +5,16 @@ from app.models.audience_member import AudienceMember
 from app.models.auth_login_attempt_window import AuthLoginAttemptWindow
 from app.models.auth_session import AuthSession
 from app.models.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
+from app.models.distribution import (
+    CampaignFeedback,
+    CampaignSchedule,
+    DeliveryEvent,
+    DistributionJob,
+    DistributionMessage,
+    EngagementEvent,
+    SimulationConfig,
+    SimulationProfile,
+)
 from app.models.governance import (
     AudienceSegment,
     AudienceSegmentVersion,
@@ -42,6 +52,14 @@ from app.models.user import User
 __all__ = [
     "AudienceSegment",
     "AudienceSegmentVersion",
+    "CampaignFeedback",
+    "CampaignSchedule",
+    "DeliveryEvent",
+    "DistributionJob",
+    "DistributionMessage",
+    "EngagementEvent",
+    "SimulationConfig",
+    "SimulationProfile",
     "AuditEvent",
     "Campaign",
     "CampaignApproval",

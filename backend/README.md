@@ -87,6 +87,13 @@ must receive a verified organization ID and establish transaction-local tenant
 context before accessing tenant-owned data. Audience imports use Celery/Redis and
 the PostgreSQL transactional outbox.
 
+The current Milestones 1–3 release database is revision
+`0019_audience_demographics`. Set `SANDESHVANI_DEMOGRAPHICS=1` in the backend environment after migrating and restart the API and CSV workers. Target 0019 explicitly because head includes personal ownership. Do not apply `0018_individual_user_mode` to a
+shared database: first take a backup and run its upgrade in an isolated database
+with a role that has `CREATEDB`. The migration rejects unowned legacy AI rows and
+rejects downgrade while personal-workspace data exists. Individual User Mode is
+not part of the organization-mode release.
+
 ## Private audience CSV uploads
 
 Audience CSV uploads are stored as opaque UUID-named files under
@@ -239,3 +246,7 @@ Verification links use `/?verify_token=...`; password-reset links use
 hashed in PostgreSQL. Provider failures return a generic temporary-unavailability
 response; the user can request a fresh verification email after delivery is
 restored. Transient Resend/network failures are retried once.
+
+## Optional Gmail delivery
+
+See the [Gmail setup and operating guide](../docs/implementation/GMAIL.md). Live sending is disabled by default and requires a separate organization-only schema extension. The hybrid simulator runs independently.

@@ -4,14 +4,16 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlalchemy import and_, func, or_
+from sqlalchemy import and_, func, or_, select
 
+from app.core.demographics import ENABLED
 from app.core.geography import INDIA_STATE_UT_CODES
 from app.models.audience_member import AudienceMember
 
 MAX_DEPTH = 5
 MAX_PREDICATES = 20
 MAX_GROUP_CHILDREN = 10
+
 
 _STRING_FIELDS = {
     "status": AudienceMember.status,
@@ -20,6 +22,10 @@ _STRING_FIELDS = {
     "city": AudienceMember.city,
     "preferred_language": AudienceMember.preferred_language,
 }
+if ENABLED:
+    _STRING_FIELDS.update(
+        gender=AudienceMember.gender, occupation=AudienceMember.occupation
+    )
 _BOOLEAN_FIELDS = {
     "has_email": AudienceMember.email,
     "has_phone": AudienceMember.phone,
@@ -31,6 +37,16 @@ class SegmentFilterError(ValueError):
 
 
 def _validate_leaf(field: str, operator: str, value: Any) -> None:
+    if ENABLED and field == "age":
+        if (
+            operator not in {"eq", "gte", "lte"}
+            or type(value) is not int
+            or not 0 <= value <= 120
+        ):
+            raise SegmentFilterError(
+                "Age needs eq, gte or lte and an integer from 0 to 120"
+            )
+        return
     if field in _STRING_FIELDS:
         if operator == "eq":
             values = [value]
@@ -57,7 +73,7 @@ def _validate_leaf(field: str, operator: str, value: Any) -> None:
         if any(len(item) > 150 for item in values):
             raise SegmentFilterError("Filter value exceeds the field length limit")
         return
-    if field in _BOOLEAN_FIELDS:
+    if field in _BOOLEAN_FIELDS or field == "has_engagement":
         if operator != "eq" or not isinstance(value, bool):
             raise SegmentFilterError("Boolean fields support eq with a boolean value")
         return
@@ -77,7 +93,7 @@ def validate_segment_filter(ast: dict[str, Any]) -> dict[str, Any]:
         if set(node) == {"op", "children"}:
             operation = node["op"]
             children = node["children"]
-            if operation not in {"and", "or"}:
+            if not isinstance(operation, str) or operation not in {"and", "or"}:
                 raise SegmentFilterError("Group operation must be and or or")
             if (
                 not isinstance(children, list)
@@ -107,7 +123,7 @@ def validate_segment_filter(ast: dict[str, Any]) -> dict[str, Any]:
                 if isinstance(value, list)
                 else value.strip().upper()
             )
-        if field in {"district", "city"}:
+        if field in {"district", "city", "gender", "occupation"}:
             value = (
                 [item.strip() for item in value]
                 if isinstance(value, list)
@@ -129,11 +145,37 @@ def compile_segment_filter(ast: dict[str, Any]):
         field = node["field"]
         operator = node["operator"]
         value = node["value"]
+        if field == "has_engagement":
+            from app.models.distribution import DistributionMessage, EngagementEvent
+
+            event = (
+                select(EngagementEvent.id)
+                .join(
+                    DistributionMessage,
+                    DistributionMessage.id == EngagementEvent.message_id,
+                )
+                .where(
+                    DistributionMessage.organization_id
+                    == AudienceMember.organization_id,
+                    EngagementEvent.organization_id == AudienceMember.organization_id,
+                    DistributionMessage.audience_member_id == AudienceMember.id,
+                    DistributionMessage.is_synthetic.is_(False),
+                )
+                .correlate(AudienceMember)
+                .exists()
+            )
+            return event if value else ~event
         if field in _BOOLEAN_FIELDS:
             column = _BOOLEAN_FIELDS[field]
             return column.is_not(None) if value else column.is_(None)
+        if field == "age":
+            return {
+                "eq": AudienceMember.age == value,
+                "gte": AudienceMember.age >= value,
+                "lte": AudienceMember.age <= value,
+            }[operator]
         column = _STRING_FIELDS[field]
-        if field in {"city", "district"}:
+        if field in {"district", "city", "gender", "occupation"}:
             expression = func.lower(column)
             if operator == "eq":
                 return expression == value.lower()
@@ -152,3 +194,19 @@ def compile_segment_filter(ast: dict[str, Any]):
         return column.in_(value)
 
     return compile_node(safe_ast)
+
+
+def preview_filter(ast):
+    """Include inactive contacts only with an explicit status rule."""
+    expression = compile_segment_filter(ast)
+
+    def mentions_status(node):
+        return node.get("field") == "status" or any(
+            mentions_status(child) for child in node.get("children", [])
+        )
+
+    return (
+        expression
+        if mentions_status(ast)
+        else and_(AudienceMember.status == "active", expression)
+    )

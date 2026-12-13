@@ -6,6 +6,8 @@ from app.models.audience_member import AudienceMember
 
 EMAIL_IDENTITY_INDEX = "uq_audience_members_org_email_identity"
 PHONE_IDENTITY_INDEX = "uq_audience_members_org_phone_identity"
+PERSONAL_EMAIL_IDENTITY_INDEX = "uq_audience_members_user_email_identity"
+PERSONAL_PHONE_IDENTITY_INDEX = "uq_audience_members_user_phone_identity"
 
 
 def classify_identity_match(
@@ -53,7 +55,13 @@ def is_identity_unique_violation(error: IntegrityError) -> bool:
     """Recognize only the two identity indexes; re-raise other integrity errors."""
     original = error.orig
     constraint_name = getattr(getattr(original, "diag", None), "constraint_name", None)
-    if constraint_name in {EMAIL_IDENTITY_INDEX, PHONE_IDENTITY_INDEX}:
+    identity_indexes = {
+        EMAIL_IDENTITY_INDEX,
+        PHONE_IDENTITY_INDEX,
+        PERSONAL_EMAIL_IDENTITY_INDEX,
+        PERSONAL_PHONE_IDENTITY_INDEX,
+    }
+    if constraint_name in identity_indexes:
         return True
     message = str(original)
-    return EMAIL_IDENTITY_INDEX in message or PHONE_IDENTITY_INDEX in message
+    return any(index in message for index in identity_indexes)

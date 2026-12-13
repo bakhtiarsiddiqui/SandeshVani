@@ -2,7 +2,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import DateTime, ForeignKey, String
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, UUIDPrimaryKeyMixin
@@ -14,9 +14,20 @@ if TYPE_CHECKING:
 
 class AuthSession(Base, UUIDPrimaryKeyMixin):
     __tablename__ = "auth_sessions"
+    # 0017 has no context_mode. Let the database supply the 0018 default.
+    __mapper_args__ = {"eager_defaults": False}
+    __table_args__ = (
+        CheckConstraint(
+            "context_mode IN ('auto', 'individual', 'organization')",
+            name="ck_auth_sessions_context_mode",
+        ),
+    )
 
     selected_organization_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("organizations.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    context_mode: Mapped[str] = mapped_column(
+        String(20), deferred=True, server_default="auto", nullable=False
     )
     user_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"),

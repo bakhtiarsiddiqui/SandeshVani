@@ -5,6 +5,8 @@ from sqlalchemy import pool, text
 from sqlalchemy.engine import Connection, make_url
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
+import ai.job_models  # noqa: F401
+import ai.models  # noqa: F401
 from alembic import context
 from app.core.config import get_settings
 from app.models import Base

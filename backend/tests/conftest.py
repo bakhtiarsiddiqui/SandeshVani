@@ -3,6 +3,7 @@ from collections.abc import AsyncGenerator
 
 # Importing app.main constructs the application. Keep the test process explicitly
 # local so production's intentional fail-fast validation remains testable.
+os.environ.setdefault("SANDESHVANI_DEMOGRAPHICS", "1")
 os.environ.setdefault("APP_ENV", "local")
 os.environ.setdefault("DEPLOYMENT_ENVIRONMENT", "development")
 

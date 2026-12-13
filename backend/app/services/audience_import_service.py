@@ -13,6 +13,7 @@ from fastapi import HTTPException, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
+from app.core.demographics import ENABLED, FIELDS
 from app.models.audience_import_job import AudienceImportJob
 from app.models.audience_import_upload import AudienceImportUpload
 from app.models.outbox_event import OutboxEvent
@@ -27,6 +28,7 @@ _ALLOWED_HEADERS = {
     "district",
     "state_code",
     "city",
+    *(FIELDS if ENABLED else ()),
 }
 _ALLOWED_CONTENT_TYPES = {
     "application/csv",

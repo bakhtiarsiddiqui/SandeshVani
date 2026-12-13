@@ -44,13 +44,14 @@ beforeEach(() => {
 // Helper: a consumer component that exposes auth state via data-testid
 // ---------------------------------------------------------------------------
 function AuthConsumer() {
-  const { isAuthenticated, isLoading, user, error } = useAuth();
+  const { isAuthenticated, isLoading, user, error, activeOrg } = useAuth();
   return (
     <div>
       <span data-testid="loading">{String(isLoading)}</span>
       <span data-testid="auth">{String(isAuthenticated)}</span>
       <span data-testid="email">{user?.email ?? 'none'}</span>
       <span data-testid="error">{error ?? ''}</span>
+      <span data-testid="active-org">{activeOrg?.id ?? 'none'}</span>
     </div>
   );
 }
@@ -75,6 +76,20 @@ function LoginConsumer({ email = 'test@example.com', password = 'password' }) {
 }
 
 describe('AuthContext', () => {
+  it('does not select an organization when restoring an individual workspace', async () => {
+    mockPost.mockResolvedValueOnce({ data: { access_token: 'token', csrf_token: 'csrf' } });
+    mockGet.mockResolvedValueOnce({ data: {
+      user: { id: 'u1', email: 'user@example.com' },
+      context_mode: 'individual',
+      active_organization: null,
+      organizations: [{ id: 'org1', name: 'Dept' }],
+      roles: [], permissions: [],
+    } });
+    render(<AuthProvider><AuthConsumer /></AuthProvider>);
+    await waitFor(() => expect(screen.getByTestId('loading').textContent).toBe('false'));
+    expect(screen.getByTestId('auth').textContent).toBe('true');
+    expect(screen.getByTestId('active-org').textContent).toBe('none');
+  });
   it('starts in loading state and resolves to unauthenticated when refresh fails', async () => {
     render(<AuthProvider><AuthConsumer /></AuthProvider>);
     expect(screen.getByTestId('loading').textContent).toBe('true');

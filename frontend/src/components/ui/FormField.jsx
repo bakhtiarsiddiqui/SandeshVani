@@ -26,7 +26,7 @@ export default function FormField({
       ? cloneElement(children, {
           id: children.props.id || fieldId,
           'aria-describedby': children.props['aria-describedby'] || describedBy,
-          hasError: children.props.hasError ?? Boolean(error),
+          ...(typeof children.type === "string" ? { "aria-invalid": Boolean(error) } : { hasError: children.props.hasError ?? Boolean(error) }),
         })
       : children;
 

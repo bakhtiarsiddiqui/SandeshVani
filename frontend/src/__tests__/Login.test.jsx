@@ -29,7 +29,9 @@ describe('Login page', () => {
       />
     );
 
-    expect(screen.getByRole('heading', { name: /institutional sign in/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /^sign in$/i })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /organization account/i })).toBeChecked();
+    expect(screen.getByRole('radio', { name: /individual account/i })).toBeDisabled();
     expect(screen.getByPlaceholderText(/officer@department\.gov\.in/i)).toBeInTheDocument();
     expect(screen.getByPlaceholderText(/••••••••/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /sign in/i })).toBeInTheDocument();

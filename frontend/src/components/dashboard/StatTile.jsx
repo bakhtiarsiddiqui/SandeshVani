@@ -1,7 +1,7 @@
 import useCountUp from '../../hooks/useCountUp';
 
 export default function StatTile({ label, value, decimals = 0, suffix = '', hint, needsAction = false }) {
-  const shown = useCountUp(value, { decimals });
+  const shown = useCountUp(value ?? 0, { decimals });
   const text = Number(shown).toLocaleString('en-IN', {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
@@ -15,8 +15,7 @@ export default function StatTile({ label, value, decimals = 0, suffix = '', hint
           needsAction ? 'text-primary' : 'text-base-content'
         }`}
       >
-        {text}
-        {suffix}
+        {value == null ? '—' : text + suffix}
       </p>
       {hint && <p className="mt-1 text-xs text-base-content/60">{hint}</p>}
     </div>

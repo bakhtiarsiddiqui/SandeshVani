@@ -3,11 +3,12 @@ from typing import Annotated
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import AuthContext, get_current_user, verify_origin
+from app.api.deps import AuthContext, get_current_user, verify_csrf, verify_origin
 from app.core.config import Settings, get_settings
 from app.core.dev_mail_delivery import LocalEmailDeliveryError, deliver_local_auth_email
 from app.core.resend_email import ResendEmailDeliveryError, deliver_resend_auth_email
-from app.db.session import get_db
+from app.db.session import get_db, set_tenant_context
+from app.repositories.session_repo import SessionRepository
 from app.schemas.auth import (
     AuthMeResponse,
     AuthMessageResponse,
@@ -23,7 +24,7 @@ from app.schemas.auth import (
     VerifyEmailRequest,
 )
 from app.schemas.organization import OrganizationResponse, RoleResponse
-from app.schemas.user import UserResponse
+from app.schemas.user import ProfileUpdate, UserResponse
 from app.services.auth_service import AuthService
 from app.services.organization_service import OrganizationService
 
@@ -245,6 +246,7 @@ async def login(
             if result["active_organization"]
             else None
         ),
+        context_mode=result["context_mode"],
         roles=[RoleResponse.model_validate(r) for r in result["roles"]],
         permissions=result["permissions"],
     )
@@ -325,33 +327,44 @@ async def get_me(
 ):
     org_service = OrganizationService(session)
     orgs = await org_service.get_user_organizations(auth_ctx.user.id)
+    auth_session = await SessionRepository(session).get_session(auth_ctx.session_id)
 
     active_org = None
     roles: list[RoleResponse] = []
     perms: list[str] = []
+    context_mode = "individual"
 
-    target_org_id = auth_ctx.org_id or (orgs[0].id if orgs else None)
+    if auth_ctx.org_id:
+        target_org_id = auth_ctx.org_id
+    elif auth_session and auth_session.context_mode == "individual":
+        target_org_id = None
+    else:
+        target_org_id = orgs[0].id if orgs else None
+
     if target_org_id:
+        await set_tenant_context(session, target_org_id)
         membership_repo = org_service.membership_repo
         membership = await membership_repo.get_membership(
             target_org_id, auth_ctx.user.id
         )
-        if membership:
-            for mr in membership.membership_roles:
-                r = await org_service.role_repo.get_role_by_id(mr.role_id)
-                if r:
-                    roles.append(RoleResponse.model_validate(r))
-            perms = await org_service.role_repo.get_permissions_for_roles(
-                [mr.role_id for mr in membership.membership_roles],
-                organization_id=target_org_id,
-            )
+        if membership and membership.status == "active":
             active_org_record = await org_service.org_repo.get_by_id(target_org_id)
-            if active_org_record:
+            if active_org_record and active_org_record.status == "active":
                 active_org = OrganizationResponse.model_validate(active_org_record)
+                context_mode = "organization"
+                for mr in membership.membership_roles:
+                    r = await org_service.role_repo.get_role_by_id(mr.role_id)
+                    if r:
+                        roles.append(RoleResponse.model_validate(r))
+                perms = await org_service.role_repo.get_permissions_for_roles(
+                    [mr.role_id for mr in membership.membership_roles],
+                    organization_id=target_org_id,
+                )
 
     return AuthMeResponse(
         user=UserResponse.model_validate(auth_ctx.user),
         active_organization=active_org,
+        context_mode=context_mode,
         organizations=[OrganizationResponse.model_validate(o) for o in orgs],
         roles=roles,
         permissions=perms,
@@ -376,9 +389,12 @@ async def select_org(
     response = {
         "access_token": result["access_token"],
         "token_type": "bearer",
-        "active_organization": OrganizationResponse.model_validate(
-            result["active_organization"]
+        "active_organization": (
+            OrganizationResponse.model_validate(result["active_organization"])
+            if result["active_organization"]
+            else None
         ),
+        "context_mode": result["context_mode"],
         "roles": [RoleResponse.model_validate(r) for r in result["roles"]],
         "permissions": result["permissions"],
     }
@@ -426,3 +442,20 @@ async def password_reset(
             " credentials."
         )
     }
+
+
+@router.patch(
+    "/me",
+    response_model=UserResponse,
+    dependencies=[Depends(verify_origin), Depends(verify_csrf)],
+)
+async def edit_my_profile(
+    data: ProfileUpdate,
+    auth_ctx: Annotated[AuthContext, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_db)],
+):
+    auth_ctx.user.full_name = data.full_name
+    await session.flush()
+    response = UserResponse.model_validate(auth_ctx.user)
+    await session.commit()
+    return response

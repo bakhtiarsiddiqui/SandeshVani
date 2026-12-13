@@ -198,6 +198,43 @@ async def test_governance_workflow_requires_evidence_and_independent_approval(
             "hi": {"subject": "डेंगू से बचाव", "body": "जमा पानी हटाएँ।"},
         }
     }
+    invalid = await async_client.post(
+        f"/api/v1/governance/templates/{template.json()['id']}/versions",
+        headers=owner_headers,
+        json={"variants": {"sms": {"en": "Hello {{private_data}}"}}},
+    )
+    assert invalid.status_code == 422
+    other = await async_client.post(
+        "/api/v1/governance/campaigns",
+        headers=owner_headers,
+        json={
+            "name": "Withdrawn draft",
+            "objective": "Test cancellation",
+            "purpose_code": "test",
+        },
+    )
+    cancelled_path = f"/api/v1/governance/campaigns/{other.json()['id']}"
+    stopped = await async_client.post(cancelled_path + "/cancel", headers=owner_headers)
+    assert stopped.status_code == 200
+    assert (await async_client.get(cancelled_path, headers=owner_headers)).json()[
+        "status"
+    ] == "cancelled"
+    version_data = {
+        "channels": ["sms"],
+        "languages": ["en"],
+        "segment_version_id": version_id,
+        "rendered_variants": {"sms": {"en": "Hello"}},
+    }
+    blocked = await async_client.post(
+        cancelled_path + "/versions", headers=owner_headers, json=version_data
+    )
+    assert blocked.status_code == 409
+    bad_dates = await async_client.post(
+        f"/api/v1/governance/campaigns/{campaign_id}/versions",
+        headers=owner_headers,
+        json={**version_data, "start_date": "2026-12-14", "end_date": "2026-12-13"},
+    )
+    assert bad_dates.status_code == 422
     campaign_version = await async_client.post(
         f"/api/v1/governance/campaigns/{campaign_id}/versions",
         headers=owner_headers,
