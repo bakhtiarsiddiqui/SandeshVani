@@ -3,17 +3,34 @@
 from __future__ import annotations
 
 import json
-import re
 from typing import Any
 
 from ai.providers.base import ProviderError
 
 
+def _strip_thinking(raw: str) -> str:
+    """Skip complete reasoning blocks in one forward pass."""
+    parts = []
+    cursor = 0
+    while (start := raw.find("<think>", cursor)) != -1:
+        end = raw.find("</think>", start + len("<think>"))
+        if end == -1:
+            # No later opening tag can have a matching close either.
+            break
+        parts.append(raw[cursor:start])
+        cursor = end + len("</think>")
+    parts.append(raw[cursor:])
+    return "".join(parts)
+
+
 def _parse_json_envelope(raw: str) -> dict[str, Any]:
-    candidate = re.sub(r"<think>.*?</think>", "", raw, flags=re.DOTALL).strip()
-    fenced = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", candidate, re.DOTALL)
-    if fenced:
-        candidate = fenced.group(1)
+    candidate = _strip_thinking(raw).strip()
+    if (
+        len(candidate) >= 6
+        and candidate.startswith("```")
+        and candidate.endswith("```")
+    ):
+        candidate = candidate[3:-3].removeprefix("json").strip()
     if not candidate.startswith("{"):
         start, end = candidate.find("{"), candidate.rfind("}")
         if start >= 0 and end > start:
