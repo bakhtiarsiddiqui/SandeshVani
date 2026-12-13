@@ -1,0 +1,4 @@
+# Local-only Ollama launcher explicitly exports two empty cloud API keys.
+ab6b1a02e3adfbf0ea3825a69ac8f1f890b72531:backend/run-local-ai.sh:generic-api-key:5
+# Postman collection UUID mapping, not an authentication credential.
+4a60e5ad3f82383f5ef92ed9c5d900359ecedc19:.postman/resources.yaml:generic-api-key:9
