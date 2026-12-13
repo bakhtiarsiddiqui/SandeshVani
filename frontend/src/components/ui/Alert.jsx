@@ -1,6 +1,7 @@
 export default function Alert({
   variant = 'info',
   title,
+  message,
   children,
   className = '',
   onClose,
@@ -59,7 +60,7 @@ export default function Alert({
       {config.icon}
       <div className="flex-1 space-y-0.5">
         {title && <h4 className="font-semibold text-sm">{title}</h4>}
-        <div className="text-xs leading-relaxed">{children}</div>
+        <div className="text-xs leading-relaxed">{children ?? message}</div>
       </div>
       {onClose && (
         <button

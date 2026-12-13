@@ -47,4 +47,49 @@ describe("role-aware workspace navigation", () => {
     expect(ids(combined)).toContain("campaigns");
     expect(ids(combined)).not.toContain("organization");
   });
+  it("adds consent and distribution for authorized admins after organization activation", () => {
+    const setupNav = getVisibleNavigation([], [], [], null);
+    expect(setupNav.map((n) => n.id)).toEqual([
+      "overview",
+      "campaigns",
+      "ai-campaigns",
+      "audience",
+      "segments",
+      "approvals",
+      "audit",
+      "organization",
+      "content",
+      "analytics",
+      "roles",
+      "org-settings",
+    ]);
+
+    // Verify all 4 SaaS groups are present
+    const groups = [...new Set(setupNav.map((n) => n.group))];
+    expect(groups).toEqual(["MAIN", "CAMPAIGN OPERATIONS", "GOVERNANCE", "ADMINISTRATION"]);
+
+    // Organization Administrator gets the two extra authorized workspaces
+    const adminNav = getVisibleNavigation(admin, [], ["Organization Administrator"], { id: "org-1" });
+    expect(adminNav.map((n) => n.id)).toEqual([
+      "overview",
+      "campaigns",
+      "ai-campaigns",
+      "audience",
+      "segments",
+      "consent",
+      "distribution",
+      "approvals",
+      "audit",
+      "organization",
+      "content",
+      "analytics",
+      "roles",
+      "org-settings",
+    ]);
+
+    // Admin can access AI campaign assistant and role management
+    expect(canAccessWorkspace("ai-campaigns", [], [], ["Organization Administrator"], null)).toBe(true);
+    expect(canAccessWorkspace("roles", [], [], ["Organization Administrator"], null)).toBe(true);
+    expect(canAccessWorkspace("organization", [], [], ["Organization Administrator"], null)).toBe(true);
+  });
 });

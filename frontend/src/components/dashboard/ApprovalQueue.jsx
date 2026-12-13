@@ -1,7 +1,7 @@
 import Button from '../ui/Button';
 import EmptyState from '../ui/EmptyState';
 
-export default function ApprovalQueue({ items = [], onApprove, onReject }) {
+export default function ApprovalQueue({ items = [], live = false, onReview, onApprove, onReject }) {
   const canApprove = typeof onApprove === 'function';
   const canReject = typeof onReject === 'function';
 
@@ -26,7 +26,7 @@ export default function ApprovalQueue({ items = [], onApprove, onReject }) {
               <p className="mt-0.5 text-xs text-base-content/60">
                 {item.requestedBy}, {item.requestedAt}
               </p>
-              <div className="mt-2.5 flex gap-2">
+              {live ? (onReview && <Button size="sm" onClick={onReview}>Open review queue</Button>) : <div className="mt-2.5 flex gap-2">
                 <Button
                   size="sm"
                   disabled={!canApprove}
@@ -44,12 +44,12 @@ export default function ApprovalQueue({ items = [], onApprove, onReject }) {
                 >
                   Reject
                 </Button>
-              </div>
+              </div>}
             </li>
           ))}
         </ul>
       )}
-      {items.length > 0 && (!canApprove || !canReject) && (
+      {!live && items.length > 0 && (!canApprove || !canReject) && (
         <p className="mt-4 border-t border-base-300 pt-3 text-xs text-base-content/70">
           Review actions are unavailable in this prototype. No approval state will be changed.
         </p>

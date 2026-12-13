@@ -5,7 +5,7 @@ import DispatchGauge from './DispatchGauge';
 
 const fmt = (n) => Math.round(n).toLocaleString('en-IN');
 
-export default function DispatchPanel({ title, subtitle, channels = [] }) {
+export default function DispatchPanel({ title, subtitle, channels = [], live = false }) {
   const initialDelivered = Object.fromEntries(
     channels.map((channel) => [channel.id, channel.delivered ?? 0]),
   );
@@ -32,12 +32,13 @@ export default function DispatchPanel({ title, subtitle, channels = [] }) {
       let complete = true;
 
       for (const channel of channels) {
+        const target = live ? channel.delivered : channel.total;
         const count = Math.min(
-          channel.total,
+          target,
           (previous[channel.id] ?? 0) + channel.total * speed[channel.id],
         );
         next[channel.id] = count;
-        if (count < channel.total) complete = false;
+        if (count < target) complete = false;
       }
 
       // Compute outside a state updater so the updater remains pure under Strict Mode.
@@ -101,8 +102,8 @@ export default function DispatchPanel({ title, subtitle, channels = [] }) {
         <p className="text-xs text-base-content/60">
           Simulated numbers. No messages leave the system in sandbox mode.
         </p>
-        <Button size="sm" variant="outline" onClick={runSimulation} disabled={running}>
-          {running ? 'Dispatching…' : 'Run sandbox dispatch'}
+        <Button size="sm" variant="outline" onClick={runSimulation} disabled={running || !channels.length}>
+          {live ? (running ? 'Replaying…' : 'Replay recorded totals') : (running ? 'Dispatching…' : 'Run sandbox dispatch')}
         </Button>
       </div>
     </section>

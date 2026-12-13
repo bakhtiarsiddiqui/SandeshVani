@@ -30,14 +30,19 @@ class AISettings(BaseSettings):
     # ------------------------------------------------------------------
     # Provider selection
     # ------------------------------------------------------------------
-    ai_provider: Literal["groq", "gemini", "ollama"] = Field(
-        default="groq",
-        description="Primary LLM provider. Groq → Gemini fallback by default.",
-    )
+    # Routing priority is fixed by the approved Feature 1 design.  It is not a
+    # user-selectable price switch: only models in providers.registry may run.
+    ai_provider: Literal["gemini", "groq", "ollama"] = Field(default="gemini")
 
     # ------------------------------------------------------------------
     # API keys — read from env, never hard-coded
     # ------------------------------------------------------------------
+    gemini_model: str = Field(
+        default="gemini-3.1-flash-lite", pattern=r"^[A-Za-z0-9._-]{1,128}$"
+    )
+    groq_model: str = Field(
+        default="openai/gpt-oss-120b", pattern=r"^[A-Za-z0-9._/-]{1,128}$"
+    )
     groq_api_key: str = Field(
         default="",
         description="Groq API key (required when AI_PROVIDER=groq or as fallback).",
@@ -50,14 +55,15 @@ class AISettings(BaseSettings):
     # ------------------------------------------------------------------
     # Ollama local settings (no key required)
     # ------------------------------------------------------------------
-    ollama_host: str = Field(
-        default="http://localhost:11434",
+    ollama_base_url: str = Field(
+        default="",
         description="Base URL for the Ollama server.",
     )
     ollama_model: str = Field(
         default="qwen2.5:7b",
         description="Model tag to use with Ollama.",
     )
+    ollama_enabled: bool = Field(default=False)
 
     # ------------------------------------------------------------------
     # Service-to-service API key guard
@@ -75,21 +81,8 @@ class AISettings(BaseSettings):
     # ------------------------------------------------------------------
     @model_validator(mode="after")
     def validate_provider_credentials(self) -> AISettings:
-        if self.ai_provider == "groq" and not self.groq_api_key:
-            raise ValueError(
-                "GROQ_API_KEY must be set when AI_PROVIDER=groq. "
-                "Get a free key at https://console.groq.com"
-            )
-        if self.ai_provider == "gemini" and not self.gemini_api_key:
-            raise ValueError(
-                "GEMINI_API_KEY must be set when AI_PROVIDER=gemini. "
-                "Get a free key at https://aistudio.google.com"
-            )
-        if not self.ai_service_api_key:
-            raise ValueError(
-                "AI_SERVICE_API_KEY must be set. "
-                "This key guards the AI endpoints from unauthenticated access."
-            )
+        if self.ollama_enabled and not self.ollama_base_url:
+            raise ValueError("OLLAMA_BASE_URL is required when OLLAMA_ENABLED=true")
         return self
 
 

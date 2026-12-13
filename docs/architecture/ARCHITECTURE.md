@@ -12,7 +12,8 @@ Use a **modular monolith**: one FastAPI application with separately run Celery w
 - Strong tenant isolation and organization-scoped multiple-role RBAC.
 - Governed audience, consent, campaign and approval workflows.
 - Versioned English/Hindi content with an extensible Indic language registry.
-- Four-channel mock distribution with no live provider path in R1.
+- Approved hybrid distribution simulation across email, SMS, WhatsApp, push and web, with no live provider path.
+- Governed AI drafting, translation, personalization, tone and quality review; AI cannot approve or dispatch a campaign.
 - Durable, idempotent asynchronous processing and auditable state.
 - Design target of 100,000 recipients per campaign, verified through load testing.
 
@@ -30,6 +31,7 @@ flowchart TB
     LOC[Localization]
     APR[Approvals and Audit]
     DIST[Distribution Orchestration]
+    AI[AI Campaign Assistant]
     ANALYTICS[Analytics]
   end
   API --> AUTH
@@ -39,6 +41,7 @@ flowchart TB
   API --> LOC
   API --> APR
   API --> DIST
+  API --> AI
   APP --> DB[(PostgreSQL)]
   DIST --> OUTBOX[Transactional Outbox]
   OUTBOX --> PUB[Outbox Publisher]
@@ -63,7 +66,7 @@ Operations: structured logs and request IDs initially; Sentry and Prometheus/Gra
 
 ## 5. Backend modules
 
-`identity`, `organizations`, `permissions`, `audiences`, `consent`, `campaigns`, `templates`, `localization`, `approvals`, `distribution`, `providers`, `analytics`, `audit`, and later `ai_engine`.
+`identity`, `organizations`, `permissions`, `audiences`, `consent`, `campaigns`, `templates`, `localization`, `approvals`, `distribution`, `analytics`, `audit`, and `ai_engine`.
 
 Modules own their business logic and repositories. Cross-module collaboration uses explicit application interfaces/domain events, not arbitrary imports of private internals. Keep provider adapter implementations behind a stable interface.
 
@@ -77,7 +80,7 @@ The client-supplied organization ID is a selector, not proof of access. Every re
 
 **CSV import:** upload validation → controlled file storage + import job + outbox → bounded worker chunks → normalized rows/row errors → UI progress.  
 **Campaign approval:** draft → immutable version and content hash → submit → reviewer inspects exact snapshot → decision → audit.  
-**Mock execution:** approved version → eligibility recheck → recipient snapshot → channel delivery intents + outbox rows in one transaction → publisher → Celery → mock adapter → attempt/status persistence → analytics.
+**Hybrid simulation:** approved version → eligibility recheck → existing and/or synthetic recipient selection → persisted simulated channel messages, delivery attempts, engagement and feedback → analytics. Accelerated execution is verified for a 10,000-recipient demonstration workload.
 
 ## 8. Multiple-role authorization
 
@@ -85,13 +88,13 @@ A membership may map to multiple roles through `membership_roles`. Effective per
 
 ## 9. Distribution architecture
 
-Use a provider-independent adapter contract with validation, capability declaration and send simulation. R1 adapters: mock Email, SMS, WhatsApp and Push. Adapter responses simulate accepted, delivered, failed, retryable and unknown outcomes. The MVP must not include production provider SDKs, credentials, endpoints or a configuration flag capable of enabling live dispatch.
+Use a provider-independent adapter contract with validation, capability declaration and send simulation. Release adapters simulate Email, SMS, WhatsApp, push and web outcomes, including retries, delivery states, engagement and feedback. The release must not include production provider SDKs, credentials, endpoints or a configuration flag capable of enabling live dispatch.
 
 PostgreSQL is authoritative. Create logical delivery intents and outbox events in the same transaction. Redis/Celery may deliver tasks more than once; consumers must be idempotent. Use bounded batches, worker concurrency/rate controls, retries with jitter, dead-letter/exhausted-work handling and explicit unknown-outcome handling.
 
-## 10. 100k recipient strategy
+## 10. Distribution performance boundary
 
-Do not enqueue one task containing the entire audience. Build recipient snapshots and delivery intents in bounded database batches; publish bounded outbox batches; process bounded worker tasks; use indexes aligned to status/tenant/campaign access patterns; avoid per-recipient unbounded fan-out in API requests. The actual throughput and completion-time objective are OPEN and must be measured under a documented workload profile.
+Do not enqueue one task containing the entire audience. Persist messages and events in bounded driver batch inserts, use indexes aligned to status/tenant/campaign access patterns, and avoid unbounded fan-out in API requests. The verified release workload is a 10,000-recipient accelerated hybrid simulation; 100,000-recipient throughput remains a future performance target.
 
 ## 11. State models
 
@@ -109,8 +112,8 @@ See `../security/THREAT_MODEL.md`. Critical controls include RLS, tenant-safe co
 
 ## 14. Explicitly deferred
 
-Microservices, Kubernetes, Kafka, multi-region active-active, advanced ML targeting, AI agents, production analytics warehouse, vector database and live providers in R1. Add only after a measurable requirement and architecture decision record.
+Microservices, Kubernetes, Kafka, multi-region active-active, advanced ML targeting, autonomous AI agents, production analytics warehouse, vector database, Individual User Mode rollout and live providers. Add only after a measurable requirement and architecture decision record.
 
 ## 15. Architecture status
 
-This is a logical architecture baseline. It is not yet a frozen physical schema or production deployment design. Finalize ERD, constraints, exact state transitions, API schemas, tenant/RLS policy, performance profile and operational objectives before implementation is treated as ready.
+This is the architecture for the organization-mode Milestones 1–3 academic release at database revision `0017_milestone3_distribution`. It is not a production deployment design; Individual User Mode (`0018`) and live provider delivery remain deferred.

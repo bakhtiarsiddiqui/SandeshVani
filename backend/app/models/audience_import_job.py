@@ -13,7 +13,12 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.models.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
+from app.models.base import (
+    Base,
+    TimestampMixin,
+    UUIDPrimaryKeyMixin,
+    personal_owner_column,
+)
 
 
 class AudienceImportJob(Base, UUIDPrimaryKeyMixin, TimestampMixin):
@@ -39,6 +44,11 @@ class AudienceImportJob(Base, UUIDPrimaryKeyMixin, TimestampMixin):
             "processed_rows = imported_rows + error_rows + duplicate_rows",
             name="ck_audience_import_jobs_row_accounting",
         ),
+        CheckConstraint(
+            "(organization_id IS NOT NULL AND user_id IS NULL) OR "
+            "(organization_id IS NULL AND user_id IS NOT NULL)",
+            name="ck_audience_import_jobs_owner_xor",
+        ),
         CheckConstraint("chunk_size > 0", name="ck_audience_import_jobs_chunk_size"),
         ForeignKeyConstraint(
             ["organization_id", "upload_id"],
@@ -49,15 +59,34 @@ class AudienceImportJob(Base, UUIDPrimaryKeyMixin, TimestampMixin):
             name="fk_audience_import_jobs_tenant_upload",
             ondelete="CASCADE",
         ),
+        ForeignKeyConstraint(
+            ["user_id", "upload_id"],
+            [
+                "audience_import_uploads.user_id",
+                "audience_import_uploads.id",
+            ],
+            name="fk_audience_import_jobs_user_upload",
+            ondelete="CASCADE",
+        ),
         UniqueConstraint(
             "organization_id",
             "id",
             name="uq_audience_import_jobs_org_id",
         ),
         UniqueConstraint(
+            "user_id",
+            "id",
+            name="uq_audience_import_jobs_user_id",
+        ),
+        UniqueConstraint(
             "organization_id",
             "upload_id",
             name="uq_audience_import_jobs_org_upload",
+        ),
+        UniqueConstraint(
+            "user_id",
+            "upload_id",
+            name="uq_audience_import_jobs_user_upload",
         ),
         Index(
             "ix_audience_import_jobs_org_status_created",
@@ -65,11 +94,22 @@ class AudienceImportJob(Base, UUIDPrimaryKeyMixin, TimestampMixin):
             "status",
             "created_at",
         ),
+        Index(
+            "ix_audience_import_jobs_user_status_created",
+            "user_id",
+            "status",
+            "created_at",
+        ),
     )
 
-    organization_id: Mapped[uuid.UUID] = mapped_column(
+    organization_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("organizations.id", ondelete="CASCADE"),
-        nullable=False,
+        nullable=True,
+    )
+    __dual_owner__ = True
+    user_id = personal_owner_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=True,
     )
     upload_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
     uploaded_by_id: Mapped[uuid.UUID | None] = mapped_column(

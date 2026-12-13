@@ -11,6 +11,7 @@ from sqlalchemy import func, or_, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.demographics import ENABLED, FIELDS
 from app.models.audience_import_job import AudienceImportJob
 from app.models.audience_import_job_error import AudienceImportJobError
 from app.models.audience_import_upload import AudienceImportUpload
@@ -32,6 +33,7 @@ _ALLOWED_HEADERS = {
     "district",
     "state_code",
     "city",
+    *(FIELDS if ENABLED else ()),
 }
 
 
@@ -80,6 +82,8 @@ def _safe_validation_errors(error: ValidationError) -> list[dict[str, str | None
             code = "INVALID_PHONE"
         elif field == "preferred_language":
             code = "UNSUPPORTED_LANGUAGE"
+        elif field in FIELDS:
+            code = "INVALID_" + field.upper()
         elif field == "district":
             code = "INVALID_DISTRICT"
         elif field == "state_code":
@@ -109,8 +113,16 @@ def _validate_contact_row(row: dict[str, str | None]) -> dict | list[dict]:
         "state_code": (row.get("state_code") or "").strip() or None,
         "city": (row.get("city") or "").strip() or None,
     }
+    if ENABLED:
+        for key in FIELDS:
+            values[key] = (row.get(key) or "").strip() or None
+        age = values["age"]
+        if age and len(age) <= 3 and age.isdecimal():
+            values["age"] = int(age)
     try:
-        return AudienceMemberCreate.model_validate(values).model_dump()
+        return AudienceMemberCreate.model_validate(values).model_dump(
+            exclude=set() if ENABLED else set(FIELDS)
+        )
     except ValidationError as error:
         return _safe_validation_errors(error)
 

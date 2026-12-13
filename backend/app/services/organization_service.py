@@ -5,6 +5,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.ownership import INDIVIDUAL_PERMISSIONS
 from app.core.security import create_access_token, ensure_utc
 from app.db.session import set_tenant_context
 from app.models.membership import Membership
@@ -281,7 +282,7 @@ class OrganizationService:
         self,
         user_id: uuid.UUID,
         session_id: uuid.UUID,
-        target_organization_id: uuid.UUID,
+        target_organization_id: uuid.UUID | None,
     ) -> dict:
         auth_session = await self.session_repo.get_session(session_id)
         if (
@@ -294,6 +295,25 @@ class OrganizationService:
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Session has been revoked or expired",
             )
+
+        if target_organization_id is None:
+            if not await self.session_repo.supports_context_mode():
+                raise HTTPException(409, "Personal workspaces are unavailable")
+            auth_session.selected_organization_id = None
+            auth_session.context_mode = "individual"
+            await self.session.flush()
+            new_access_token = create_access_token(
+                user_id=str(user_id),
+                session_id=str(session_id),
+                org_id=None,
+            )
+            return {
+                "access_token": new_access_token,
+                "active_organization": None,
+                "context_mode": "individual",
+                "roles": [],
+                "permissions": list(INDIVIDUAL_PERMISSIONS),
+            }
 
         await set_tenant_context(self.session, target_organization_id)
         membership = await self.membership_repo.get_membership(
@@ -324,6 +344,8 @@ class OrganizationService:
         )
 
         auth_session.selected_organization_id = target_organization_id
+        if await self.session_repo.supports_context_mode():
+            auth_session.context_mode = "organization"
         await self.session.flush()
 
         new_access_token = create_access_token(
@@ -335,6 +357,7 @@ class OrganizationService:
         return {
             "access_token": new_access_token,
             "active_organization": org,
+            "context_mode": "organization",
             "roles": active_roles,
             "permissions": perms,
         }

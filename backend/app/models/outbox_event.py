@@ -5,6 +5,7 @@ from sqlalchemy import (
     JSON,
     CheckConstraint,
     DateTime,
+    ForeignKey,
     ForeignKeyConstraint,
     Index,
     Integer,
@@ -14,11 +15,11 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.models.base import Base, UUIDPrimaryKeyMixin
+from app.models.base import Base, UUIDPrimaryKeyMixin, personal_owner_column
 
 
 class OutboxEvent(Base, UUIDPrimaryKeyMixin):
-    """Tenant-scoped durable message awaiting publication to Celery/Redis."""
+    """Owner-scoped durable message awaiting publication to Celery/Redis."""
 
     __tablename__ = "outbox_events"
     __table_args__ = (
@@ -29,6 +30,11 @@ class OutboxEvent(Base, UUIDPrimaryKeyMixin):
         CheckConstraint(
             "attempt_count >= 0",
             name="ck_outbox_events_attempt_count",
+        ),
+        CheckConstraint(
+            "(organization_id IS NOT NULL AND user_id IS NULL) OR "
+            "(organization_id IS NULL AND user_id IS NOT NULL)",
+            name="ck_outbox_events_owner_xor",
         ),
         ForeignKeyConstraint(
             ["organization_id"],
@@ -41,11 +47,23 @@ class OutboxEvent(Base, UUIDPrimaryKeyMixin):
             name="uq_outbox_events_org_id",
         ),
         UniqueConstraint(
+            "user_id",
+            "id",
+            name="uq_outbox_events_user_id",
+        ),
+        UniqueConstraint(
             "organization_id",
             "aggregate_type",
             "aggregate_id",
             "event_type",
             name="uq_outbox_events_aggregate_event",
+        ),
+        UniqueConstraint(
+            "user_id",
+            "aggregate_type",
+            "aggregate_id",
+            "event_type",
+            name="uq_outbox_events_user_aggregate_event",
         ),
         Index(
             "ix_outbox_events_dispatch",
@@ -54,9 +72,20 @@ class OutboxEvent(Base, UUIDPrimaryKeyMixin):
             "available_at",
             "locked_until",
         ),
+        Index(
+            "ix_outbox_events_user_dispatch",
+            "user_id",
+            "status",
+            "available_at",
+            "locked_until",
+        ),
     )
 
-    organization_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
+    organization_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
+    __dual_owner__ = True
+    user_id = personal_owner_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=True
+    )
     aggregate_type: Mapped[str] = mapped_column(String(64), nullable=False)
     aggregate_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
     event_type: Mapped[str] = mapped_column(String(100), nullable=False)

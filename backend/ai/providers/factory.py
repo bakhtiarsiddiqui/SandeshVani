@@ -1,15 +1,11 @@
 """Provider factory — builds the primary + fallback chain at startup.
 
-Provider selection order (configurable via AI_PROVIDER env var):
-  1. groq  — primary free-tier (requires GROQ_API_KEY)
-  2. gemini — fallback free-tier (requires GEMINI_API_KEY)
-  3. ollama — local dev / air-gapped (no key)
-
-The factory never hard-codes keys; they come from the validated AISettings.
+Gemini, then Groq, then optional Ollama. Sensitive jobs prefer local inference.
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import TYPE_CHECKING
 
@@ -31,41 +27,53 @@ class FallbackProvider(LLMProvider):
     name = "fallback-chain"
 
     def __init__(
-        self, primary: LLMProvider, fallback: LLMProvider | None = None
+        self,
+        providers: list[LLMProvider] | None = None,
+        *,
+        primary: LLMProvider | None = None,
+        fallback: LLMProvider | None = None,
     ) -> None:
-        self._primary = primary
-        self._fallback = fallback
-        self.model = primary.model
+        # Compatibility with the original two-provider constructor keeps
+        # existing callers working while production routing uses providers.
+        if providers is None:
+            providers = [provider for provider in (primary, fallback) if provider]
+        if not providers:
+            raise ValueError("No eligible free AI providers are configured")
+        self._providers = providers
+        self.model = providers[0].model
 
     async def generate(self, prompt: str, system: str = "") -> str:
-        try:
-            result = await self._primary.generate(prompt, system)
-            self.name = self._primary.name
-            self.model = self._primary.model
-            return result
-        except ProviderError as primary_err:
-            if self._fallback is None:
-                raise
+        last_error: ProviderError | None = None
+        for provider in self._providers:
+            for retry in range(3):  # initial attempt plus two retries
+                try:
+                    result = await provider.generate(prompt, system)
+                    self.name, self.model = provider.name, provider.model
+                    return result
+                except ProviderError as error:
+                    last_error = error
+                    retryable = (
+                        error.status_code is None
+                        or error.status_code == 429
+                        or error.status_code >= 500
+                    )
+                    if not retryable or retry == 2:
+                        break
+                    await asyncio.sleep(2**retry)
             logger.warning(
-                "Primary provider '%s' failed (%s); trying fallback '%s'",
-                self._primary.name,
-                primary_err,
-                self._fallback.name,
+                "Eligible provider '%s' exhausted; trying next", provider.name
             )
-            result = await self._fallback.generate(prompt, system)
-            self.name = self._fallback.name
-            self.model = self._fallback.model
-            return result
+        assert last_error is not None
+        raise last_error
 
     async def health_check(self) -> bool:
-        if await self._primary.health_check():
-            return True
-        if self._fallback:
-            return await self._fallback.health_check()
+        for provider in self._providers:
+            if await provider.health_check():
+                return True
         return False
 
 
-def build_provider(settings: AISettings) -> LLMProvider:  # type: ignore[name-defined]
+def configured_providers(settings: AISettings) -> dict[str, LLMProvider]:  # type: ignore[name-defined]
     """Construct the provider chain from validated settings.
 
     Import is deferred to avoid circular imports at module load time.
@@ -74,47 +82,29 @@ def build_provider(settings: AISettings) -> LLMProvider:  # type: ignore[name-de
 
     assert isinstance(settings, AISettings)
 
-    primary_name = settings.ai_provider.lower()
-
-    if primary_name == "groq":
-        from ai.providers.groq_provider import GroqProvider  # noqa: PLC0415
-
-        primary: LLMProvider = GroqProvider(settings.groq_api_key)
-        if settings.gemini_api_key:
-            from ai.providers.gemini_provider import GeminiProvider  # noqa: PLC0415
-
-            fallback: LLMProvider | None = GeminiProvider(settings.gemini_api_key)
-        elif settings.ollama_host:
-            from ai.providers.ollama_provider import OllamaProvider  # noqa: PLC0415
-
-            fallback = OllamaProvider(
-                host=settings.ollama_host, model=settings.ollama_model
-            )
-        else:
-            fallback = None
-
-    elif primary_name == "gemini":
+    providers: dict[str, LLMProvider] = {}
+    if settings.gemini_api_key:
         from ai.providers.gemini_provider import GeminiProvider  # noqa: PLC0415
 
-        primary = GeminiProvider(settings.gemini_api_key)
-        if settings.ollama_host:
-            from ai.providers.ollama_provider import OllamaProvider  # noqa: PLC0415
+        providers["gemini"] = GeminiProvider(
+            settings.gemini_api_key, model=settings.gemini_model
+        )
+    if settings.groq_api_key:
+        from ai.providers.groq_provider import GroqProvider  # noqa: PLC0415
 
-            fallback = OllamaProvider(
-                host=settings.ollama_host, model=settings.ollama_model
-            )
-        else:
-            fallback = None
-
-    elif primary_name == "ollama":
+        providers["groq"] = GroqProvider(
+            settings.groq_api_key, model=settings.groq_model
+        )
+    if settings.ollama_enabled:
         from ai.providers.ollama_provider import OllamaProvider  # noqa: PLC0415
 
-        primary = OllamaProvider(host=settings.ollama_host, model=settings.ollama_model)
-        fallback = None
-
-    else:
-        raise ValueError(
-            f"Unknown AI_PROVIDER '{primary_name}'. Choose from: groq, gemini, ollama"
+        providers["ollama"] = OllamaProvider(
+            host=settings.ollama_base_url, model=settings.ollama_model
         )
+    return providers
 
-    return FallbackProvider(primary=primary, fallback=fallback)
+
+def build_provider(settings: AISettings, *, sensitive: bool = False) -> LLMProvider:
+    providers = configured_providers(settings)
+    order = ("ollama", "gemini", "groq") if sensitive else ("gemini", "groq", "ollama")
+    return FallbackProvider([providers[name] for name in order if name in providers])

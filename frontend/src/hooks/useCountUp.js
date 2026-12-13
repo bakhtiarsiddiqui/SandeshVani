@@ -5,7 +5,9 @@ export default function useCountUp(target, { duration = 900, decimals = 0 } = {}
   const [value, setValue] = useState(0);
 
   useEffect(() => {
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reduce = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      : false;
     const total = reduce ? 0 : duration;
     let raf = 0;
     let start;

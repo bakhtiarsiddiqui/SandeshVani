@@ -69,10 +69,10 @@
 | FR-051 | Authorized users view campaign execution summaries. | R1 | Tenant-scoped dashboard tests. |
 | FR-052 | Metrics distinguish accepted, delivered, failed, retrying and unknown. | R1 | Metric definitions and state aggregation tests. |
 | FR-053 | Delivery metrics can be filtered by channel. | R1 | Channel aggregation tests. |
-| FR-054 | Engagement events are collected when supported by real providers. | R3 | Provider event contract tests. |
-| FR-055 | Campaign feedback can be collected. | R3 | Feedback workflow and consent/privacy review. |
-| FR-056 | Feedback can be aggregated by campaign and language. | R3 | Metric definitions and aggregation tests. |
-| FR-057 | Advanced sentiment analysis is a later capability. | R3 | Evaluation and privacy gate. |
+| FR-054 | Simulated engagement events are recorded for supported mock channels. | M3 | Hybrid simulation and analytics tests. |
+| FR-055 | Simulated campaign feedback can be recorded. | M3 | Hybrid simulation feedback tests. |
+| FR-056 | Feedback can be aggregated by campaign and language. | M3 | Analytics aggregation tests. |
+| FR-057 | AI-assisted tone and sentiment analysis is governed, privacy-screened and non-dispatching. | M2 | AI endpoint, privacy and human-approval tests. |
 | FR-058 | Analytics metrics have documented definitions across channels. | R1 | Metric glossary and contract tests. |
 
 ## 3. Non-functional requirements
@@ -105,7 +105,7 @@
 | Governance | approvals, audit | campaign_approvals, audit_logs | approvals, audit viewer |
 | Distribution | distribution, providers | campaign_executions, campaign_recipients, message_deliveries, delivery_attempts, outbox_events | execution monitor, delivery detail |
 | Analytics | analytics | delivery/event records, metric snapshots | dashboard, analytics |
-| AI (later) | ai_engine | AI request/evaluation records as approved by later design | drafting and translation assistance |
+| AI | ai_engine | AI generation jobs, request/content/audit records | governed drafting, translation, personalization, tone and quality review |
 
 ## 5. MVP acceptance checklist
 

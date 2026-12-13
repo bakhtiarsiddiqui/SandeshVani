@@ -9,11 +9,18 @@ This milestone introduces separate landing workspaces for the five established S
 - Platform role context endpoint GET /api/v1/platform/me, which returns only global role assignments belonging to the authenticated user.
 - Frontend unit coverage for the five role permission profiles and multiple-role combinations.
 
-## What remains demonstrative
+## Release status
 
-Campaign, post, template, segment, consent, approval, distribution, analytics, audit and platform-directory data are samples until the corresponding domain APIs are delivered. Sample interactions stay in local React state and reset on refresh. The existing audience APIs remain available but are not yet wired to the new contact workspace.
+The Milestones 1–3 release has live organization-scoped APIs for audience,
+segments, consent/suppression, templates, campaigns, approval, AI assistance,
+distribution and analytics. The UI uses those endpoints where the relevant
+workspace feature is enabled; role-aware landing pages remain responsible for
+hiding actions a user cannot perform.
 
-No new frontend packages, real communication providers, or migrations are introduced.
+Distribution is intentionally simulated. Email, SMS, WhatsApp, push and web
+channel outcomes are persisted for the academic demonstration, but no external
+provider can send a real message. Personal Individual User Mode is preserved in
+the working tree but is not included in the release database.
 
 ## Verification required before merge
 

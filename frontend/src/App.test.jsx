@@ -46,7 +46,7 @@ describe('App component — unauthenticated (login screen)', () => {
 
     // Login form present
     expect(
-      screen.getByRole('heading', { name: /institutional sign in/i })
+      screen.getByRole('heading', { name: /^sign in$/i })
     ).toBeInTheDocument();
   });
 

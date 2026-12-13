@@ -47,7 +47,7 @@ const Login = ({ onNavigateRegister, onNavigateForgot, onNavigateVerify, onSucce
         <p className="text-xs text-base-content/60 font-medium mt-1">
           Har zaroori baat, har zaroori insaan tak.
         </p>
-        <h2 className="text-lg font-semibold text-base-content mt-4">Institutional Sign In</h2>
+        <h2 className="text-lg font-semibold text-base-content mt-4">Sign In</h2>
       </div>
 
       {errorMessage && (
@@ -71,6 +71,17 @@ const Login = ({ onNavigateRegister, onNavigateForgot, onNavigateVerify, onSucce
       )}
 
       <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+        <fieldset className="space-y-2" disabled={isLoading}>
+          <legend className="text-sm font-semibold text-base-content">Account type</legend>
+          <label className="flex items-center gap-2 text-sm">
+            <input className="radio radio-primary radio-sm" type="radio" name="accountType" value="organization" defaultChecked />
+            Organization account
+          </label>
+          <label className="flex items-center gap-2 text-sm text-base-content/60">
+            <input className="radio radio-sm" type="radio" name="accountType" value="individual" disabled />
+            Individual account (not yet available)
+          </label>
+        </fieldset>
         <FormField label="Institutional Email" required>
           <Input
             type="email"

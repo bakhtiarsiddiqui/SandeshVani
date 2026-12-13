@@ -21,8 +21,9 @@ from langgraph.graph import END, StateGraph
 
 from ai.prompts.campaign import build_campaign_system_prompt, build_campaign_user_prompt
 from ai.providers.base import LLMProvider
-from ai.schemas import GeneratedDraft
+from ai.schemas import GeneratedDraft, GeneratedVariation
 from ai.state import PipelineState
+from ai.structured_output import extract_variations
 from ai.validators import validate_draft
 
 logger = logging.getLogger(__name__)
@@ -41,15 +42,18 @@ def _make_generate_node(provider: LLMProvider):
         system = build_campaign_system_prompt()
         prompt = build_campaign_user_prompt(brief)
         logger.info(
-            "Generating draft: provider=%s model=%s channel=%s lang=%s",
+            "Generating draft: provider=%s model=%s channel=%s lang=%s type=%s",
             provider.name,
             provider.model,
             brief.channel,
             brief.language,
+            brief.content_type,
         )
-        raw_text = await provider.generate(prompt=prompt, system=system)
+        raw_response = await provider.generate(prompt=prompt, system=system)
+        primary_text, variations = extract_variations(raw_response)
         return {
-            "raw_text": raw_text,
+            "raw_text": primary_text,
+            "raw_variations": variations,
             "provider_name": provider.name,
             "provider_model": provider.model,
         }
@@ -61,32 +65,56 @@ def _validate_node(state: PipelineState) -> dict[str, Any]:
     """Build the GeneratedDraft object and run all validators."""
     brief = state["brief"]
     raw_text = state["raw_text"]
+    provider_name = state.get("provider_name", "unknown")
+    provider_model = state.get("provider_model", "unknown")
 
     draft = GeneratedDraft.build(
         language=brief.language,
         channel=brief.channel,
         text=raw_text,
-        provider=state.get("provider_name", "unknown"),
-        model=state.get("provider_model", "unknown"),
+        provider=provider_name,
+        model=provider_model,
     )
 
     key_facts_dict = brief.key_facts.model_dump()
     warnings = validate_draft(draft, key_facts_dict, tone=brief.tone)
+
+    variations: list[GeneratedVariation] = []
+    for idx, item in enumerate(state.get("raw_variations") or []):
+        v_draft = GeneratedDraft.build(
+            language=brief.language,
+            channel=brief.channel,
+            text=item["text"],
+            provider=provider_name,
+            model=provider_model,
+        )
+        variations.append(
+            GeneratedVariation(
+                index=idx,
+                label=item["label"],
+                text=v_draft.text,
+                char_count=v_draft.char_count,
+                within_limit=v_draft.within_limit,
+                validation_warnings=validate_draft(
+                    v_draft, key_facts_dict, tone=brief.tone
+                ),
+            )
+        )
 
     if warnings:
         logger.warning(
             "Validation warnings for request %s: %s", state["request_id"], warnings
         )
 
-    return {"draft": draft, "validation_warnings": warnings}
+    return {
+        "draft": draft,
+        "variations": variations,
+        "validation_warnings": warnings,
+    }
 
 
 def _make_persist_node(db_writer):
-    """Factory: returns a persist node that uses the supplied async db_writer.
-
-    db_writer signature:
-        async def write(request_id, brief, draft, warnings) -> None
-    """
+    """Factory: returns a persist node that uses the supplied async db_writer."""
 
     async def persist(state: PipelineState) -> dict[str, Any]:
         try:
@@ -110,15 +138,7 @@ def _make_persist_node(db_writer):
 
 
 def build_pipeline(provider: LLMProvider, db_writer) -> StateGraph:
-    """Construct and compile the LangGraph pipeline.
-
-    Args:
-        provider:  An LLMProvider (real or fake).
-        db_writer: Async callable that persists the draft to the database.
-
-    Returns:
-        A compiled LangGraph that accepts PipelineState dicts.
-    """
+    """Construct and compile the LangGraph pipeline."""
     graph = StateGraph(PipelineState)
 
     graph.add_node("generate", _make_generate_node(provider))
@@ -144,17 +164,7 @@ async def run_pipeline(
     db_writer,
     request_id: uuid.UUID | None = None,
 ) -> PipelineState:
-    """Run the full generation pipeline and return the final state.
-
-    Args:
-        brief:      CampaignBrief input.
-        provider:   LLMProvider to use for generation.
-        db_writer:  Async callable to persist the draft.
-        request_id: Optional UUID; a new one is generated if not supplied.
-
-    Returns:
-        Final PipelineState after all nodes have run.
-    """
+    """Run the full generation pipeline and return the final state."""
     request_id = request_id or uuid.uuid4()
     initial_state: PipelineState = {
         "request_id": request_id,

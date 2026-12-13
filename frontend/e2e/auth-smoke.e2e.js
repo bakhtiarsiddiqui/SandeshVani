@@ -1,11 +1,15 @@
 import { expect, test } from '@playwright/test';
 
+test.beforeEach(async ({ page }) => {
+  await page.route('**/api/v1/**', route => route.fulfill({ status: 401, json: {} }));
+});
+
 test('login screen uses the SandeshVani theme and accessible form labels', async ({ page }) => {
   await page.goto('/');
 
   await expect(page).toHaveTitle('SandeshVani');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'sandeshvani');
-  await expect(page.getByRole('heading', { name: 'Institutional Sign In' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Sign In', exact: true })).toBeVisible();
   await expect(page.getByLabel(/Institutional Email/)).toBeVisible();
   await expect(page.getByLabel(/^Password/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Sign In' })).toBeVisible();
@@ -43,9 +47,12 @@ test('verification and reset-token URLs render the correct forms', async ({ page
 test('keyboard navigation exposes the visible focus indicator', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name === 'mobile-chromium', 'Keyboard-only focus is checked in desktop Chromium.');
   await page.goto('/');
+  const email = page.getByLabel(/Institutional Email/);
+  await expect(email).toBeVisible();
   await page.keyboard.press('Tab');
 
-  const email = page.getByLabel(/Institutional Email/);
+  await expect(page.getByRole('radio', { name: 'Organization account' })).toBeFocused();
+  await page.keyboard.press('Tab');
   await expect(email).toBeFocused();
   await expect.poll(() => email.evaluate((element) => getComputedStyle(element).outlineWidth)).toBe('2px');
 });
@@ -61,9 +68,9 @@ test('authenticated dashboard remains usable with sandbox-only sample data', asy
     contentType: 'application/json',
     body: JSON.stringify({
       user: { id: 'browser-user', email: 'operator@example.com', full_name: 'Browser Operator' },
-      active_organization: { id: 'browser-org', name: 'Browser Test Department', slug: 'browser-test' },
-      organizations: [{ id: 'browser-org', name: 'Browser Test Department', slug: 'browser-test', status: 'active' }],
-      roles: ['org_admin'],
+      active_organization: null,
+      organizations: [],
+      roles: [],
       permissions: [],
     }),
   }));
@@ -74,7 +81,11 @@ test('authenticated dashboard remains usable with sandbox-only sample data', asy
   }));
 
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+  // Wait for auth bootstrap (refresh → me → platform/me) then click Overview in the sidebar.
+  await page.waitForLoadState('networkidle');
+  // The app renders the authenticated shell. Navigate to the Overview workspace.
+  await page.getByRole('button', { name: 'Overview', exact: true }).first().click();
+  await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible({ timeout: 10_000 });
   await expect(page.getByRole('region', { name: 'Sandbox Environment Banner' })).toContainText('No real SMS');
   await expect(page.getByText('Sample data')).toBeVisible();
   await expect(page.getByText('Dengue prevention advisory').first()).toBeVisible();

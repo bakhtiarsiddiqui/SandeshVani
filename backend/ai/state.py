@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from typing import TypedDict
 
-from ai.schemas import CampaignBrief, GeneratedDraft
+from ai.schemas import CampaignBrief, GeneratedDraft, GeneratedVariation
 
 
 class PipelineState(TypedDict, total=False):
@@ -21,11 +21,13 @@ class PipelineState(TypedDict, total=False):
 
     # Set by the generate node
     raw_text: str
+    raw_variations: list[dict[str, str]]
     provider_name: str
     provider_model: str
 
     # Set by the validate node
     draft: GeneratedDraft
+    variations: list[GeneratedVariation]
     validation_warnings: list[str]
 
     # Set by the persist node

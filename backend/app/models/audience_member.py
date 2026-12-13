@@ -4,13 +4,20 @@ from sqlalchemy import (
     CheckConstraint,
     ForeignKey,
     Index,
+    SmallInteger,
     String,
     UniqueConstraint,
     text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.models.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
+from app.core.demographics import ENABLED
+from app.models.base import (
+    Base,
+    TimestampMixin,
+    UUIDPrimaryKeyMixin,
+    personal_owner_column,
+)
 
 
 class AudienceMember(Base, UUIDPrimaryKeyMixin, TimestampMixin):
@@ -34,10 +41,22 @@ class AudienceMember(Base, UUIDPrimaryKeyMixin, TimestampMixin):
             "preferred_language IN ('en', 'hi')",
             name="ck_audience_members_language",
         ),
+        CheckConstraint(
+            "(organization_id IS NOT NULL AND user_id IS NULL) OR "
+            "(organization_id IS NULL AND user_id IS NOT NULL)",
+            name="ck_audience_members_owner_xor",
+        ),
         UniqueConstraint("organization_id", "id", name="uq_audience_members_org_id"),
+        UniqueConstraint("user_id", "id", name="uq_audience_members_user_id"),
         Index(
             "ix_audience_members_org_created",
             "organization_id",
+            "created_at",
+            "id",
+        ),
+        Index(
+            "ix_audience_members_user_created",
+            "user_id",
             "created_at",
             "id",
         ),
@@ -71,22 +90,64 @@ class AudienceMember(Base, UUIDPrimaryKeyMixin, TimestampMixin):
             "organization_id",
             text("lower(trim(email))"),
             unique=True,
-            postgresql_where=text("email IS NOT NULL AND trim(email) <> ''"),
-            sqlite_where=text("email IS NOT NULL AND trim(email) <> ''"),
+            postgresql_where=text(
+                "organization_id IS NOT NULL AND email IS NOT NULL "
+                "AND trim(email) <> ''"
+            ),
+            sqlite_where=text(
+                "organization_id IS NOT NULL AND email IS NOT NULL "
+                "AND trim(email) <> ''"
+            ),
         ),
         Index(
             "uq_audience_members_org_phone_identity",
             "organization_id",
             text("trim(phone)"),
             unique=True,
-            postgresql_where=text("phone IS NOT NULL AND trim(phone) <> ''"),
-            sqlite_where=text("phone IS NOT NULL AND trim(phone) <> ''"),
+            postgresql_where=text(
+                "organization_id IS NOT NULL AND phone IS NOT NULL "
+                "AND trim(phone) <> ''"
+            ),
+            sqlite_where=text(
+                "organization_id IS NOT NULL AND phone IS NOT NULL "
+                "AND trim(phone) <> ''"
+            ),
+        ),
+        Index(
+            "uq_audience_members_user_email_identity",
+            "user_id",
+            text("lower(trim(email))"),
+            unique=True,
+            postgresql_where=text(
+                "user_id IS NOT NULL AND email IS NOT NULL AND trim(email) <> ''"
+            ),
+            sqlite_where=text(
+                "user_id IS NOT NULL AND email IS NOT NULL AND trim(email) <> ''"
+            ),
+        ),
+        Index(
+            "uq_audience_members_user_phone_identity",
+            "user_id",
+            text("trim(phone)"),
+            unique=True,
+            postgresql_where=text(
+                "user_id IS NOT NULL AND phone IS NOT NULL AND trim(phone) <> ''"
+            ),
+            sqlite_where=text(
+                "user_id IS NOT NULL AND phone IS NOT NULL AND trim(phone) <> ''"
+            ),
         ),
     )
 
-    organization_id: Mapped[uuid.UUID] = mapped_column(
+    organization_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("organizations.id", ondelete="CASCADE"),
-        nullable=False,
+        nullable=True,
+        index=True,
+    )
+    __dual_owner__ = True
+    user_id = personal_owner_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=True,
         index=True,
     )
     full_name: Mapped[str] = mapped_column(String(255), nullable=False)
@@ -97,6 +158,13 @@ class AudienceMember(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     )
     district: Mapped[str | None] = mapped_column(String(150), nullable=True)
     state_code: Mapped[str | None] = mapped_column(String(2), nullable=True)
+    if ENABLED:
+        age: Mapped[int | None] = mapped_column(
+            SmallInteger,
+            CheckConstraint("age BETWEEN 0 AND 120", name="ck_audience_age"),
+        )
+        gender: Mapped[str | None] = mapped_column(String(60))
+        occupation: Mapped[str | None] = mapped_column(String(150))
     city: Mapped[str | None] = mapped_column(String(120), nullable=True)
     status: Mapped[str] = mapped_column(
         String(20), default="active", nullable=False, index=True

@@ -8,12 +8,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import (
     AuthContext,
     TenantContext,
+    WorkspaceContext,
     get_current_user,
     require_permissions,
+    require_workspace_permissions,
     verify_csrf,
     verify_origin,
 )
 from app.core.config import Settings, get_settings
+from app.core.demographics import ENABLED, FIELDS
 from app.core.http_status import HTTP_422_UNPROCESSABLE_CONTENT
 from app.db.session import get_db
 from app.models.audience_import_job import AudienceImportJob
@@ -41,7 +44,7 @@ router = APIRouter(prefix="/audiences", tags=["Audiences"])
 @router.get("", response_model=AudienceMemberListResponse)
 async def list_audience_members(
     tenant_ctx: Annotated[
-        TenantContext, Depends(require_permissions("audiences:read"))
+        WorkspaceContext, Depends(require_workspace_permissions("audiences:read"))
     ],
     session: Annotated[AsyncSession, Depends(get_db)],
     limit: Annotated[int, Query(ge=1, le=100)] = 25,
@@ -50,9 +53,16 @@ async def list_audience_members(
     status_filter: Annotated[
         Literal["active", "inactive"] | None, Query(alias="status")
     ] = None,
+    age: Annotated[int | None, Query(ge=0, le=120)] = None,
+    gender: Annotated[str | None, Query(min_length=1, max_length=60)] = None,
+    occupation: Annotated[str | None, Query(min_length=1, max_length=150)] = None,
+    city: Annotated[str | None, Query(max_length=120)] = None,
+    state_code: Annotated[str | None, Query(max_length=2)] = None,
     district: Annotated[str | None, Query(max_length=150)] = None,
     language: Annotated[Literal["en", "hi"] | None, Query()] = None,
 ):
+    if not ENABLED and any(x is not None for x in (age, gender, occupation)):
+        raise HTTPException(422, "Audience demographics require migration 0019")
     if search is not None and not search.strip():
         raise HTTPException(
             status_code=HTTP_422_UNPROCESSABLE_CONTENT,
@@ -64,7 +74,7 @@ async def list_audience_members(
             detail="district must not be blank",
         )
 
-    service = AudienceService(session, tenant_ctx.organization.id)
+    service = AudienceService(session, tenant_ctx.scope)
     members, has_more, next_cursor = await service.list_members(
         limit=limit,
         cursor=cursor,
@@ -72,6 +82,11 @@ async def list_audience_members(
         status=status_filter,
         district=district.strip() if district is not None else None,
         language=language,
+        age=age,
+        gender=gender,
+        occupation=occupation,
+        city=city,
+        state_code=state_code,
     )
     return AudienceMemberListResponse(
         data=[AudienceMemberResponse.model_validate(member) for member in members],
@@ -181,13 +196,13 @@ async def create_audience_member(
     data: AudienceMemberCreate,
     auth_ctx: Annotated[AuthContext, Depends(get_current_user)],
     tenant_ctx: Annotated[
-        TenantContext, Depends(require_permissions("audiences:create"))
+        WorkspaceContext, Depends(require_workspace_permissions("audiences:create"))
     ],
     session: Annotated[AsyncSession, Depends(get_db)],
 ):
-    service = AudienceService(session, tenant_ctx.organization.id)
+    service = AudienceService(session, tenant_ctx.scope)
     member = await service.create_member(
-        values=data.model_dump(),
+        values=data.model_dump(exclude=set() if ENABLED else set(FIELDS)),
         actor_user_id=auth_ctx.user.id,
     )
     # Materialize the response while the transaction-local tenant context is active.
@@ -202,11 +217,11 @@ async def create_audience_member(
 async def get_audience_member(
     audience_id: uuid.UUID,
     tenant_ctx: Annotated[
-        TenantContext, Depends(require_permissions("audiences:read"))
+        WorkspaceContext, Depends(require_workspace_permissions("audiences:read"))
     ],
     session: Annotated[AsyncSession, Depends(get_db)],
 ):
-    service = AudienceService(session, tenant_ctx.organization.id)
+    service = AudienceService(session, tenant_ctx.scope)
     member = await service.get_member(audience_id)
     return AudienceMemberResponse.model_validate(member)
 
@@ -221,7 +236,7 @@ async def update_audience_member(
     data: AudienceMemberUpdate,
     auth_ctx: Annotated[AuthContext, Depends(get_current_user)],
     tenant_ctx: Annotated[
-        TenantContext, Depends(require_permissions("audiences:update"))
+        WorkspaceContext, Depends(require_workspace_permissions("audiences:update"))
     ],
     session: Annotated[AsyncSession, Depends(get_db)],
 ):
@@ -230,10 +245,12 @@ async def update_audience_member(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="At least one field must be supplied",
         )
-    service = AudienceService(session, tenant_ctx.organization.id)
+    service = AudienceService(session, tenant_ctx.scope)
     member = await service.update_member(
         member_id=audience_id,
-        values=data.model_dump(exclude_unset=True),
+        values=data.model_dump(
+            exclude_unset=True, exclude=set() if ENABLED else set(FIELDS)
+        ),
         actor_user_id=auth_ctx.user.id,
     )
     # Materialize the response while the transaction-local tenant context is active.

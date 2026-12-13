@@ -1,10 +1,10 @@
 # SandeshVani — Threat Model v2
 
-**Scope:** MVP modular monolith, PostgreSQL/RLS, Redis/Celery workers, file imports/exports, mock channel adapters and later provider/AI extensions.
+**Scope:** organization-mode Milestones 1–3 modular monolith, PostgreSQL/RLS, Redis/Celery workers, file imports/exports, simulated channel adapters and AI provider integrations.
 
 ## 1. Assets
 
-Tenant audience/contact data; consent and suppression evidence; campaign content and immutable versions; approvals; credentials/sessions; delivery state; audit records; uploaded/exported files; provider secrets (later release); AI prompts/output (later release).
+Tenant audience/contact data; consent and suppression evidence; campaign content and immutable versions; approvals; credentials/sessions; simulated delivery state; audit records; uploaded/exported files; AI prompts/output and provider credentials.
 
 ## 2. Trust boundaries
 
@@ -14,8 +14,8 @@ Tenant audience/contact data; consent and suppression evidence; campaign content
 4. API/outbox publisher to Redis/Celery workers.
 5. Workers to channel adapters.
 6. File upload/storage/worker processing.
-7. Future external provider/webhook boundary.
-8. Future AI provider boundary.
+7. Future external messaging-provider/webhook boundary.
+8. AI provider boundary (Gemini, Groq or Ollama), protected by privacy masking and audit controls.
 
 ## 3. Threat register
 

@@ -323,3 +323,26 @@ def test_worker_detects_duplicates_created_earlier_in_same_csv(import_db):
     assert [(issue.row_number, issue.error_code) for issue in issues] == [
         (3, "DUPLICATE_EMAIL")
     ]
+
+
+def test_demographic_import(import_db):
+    from app.core.demographics import ENABLED
+
+    if not ENABLED:
+        pytest.skip("Demographic fields disabled on legacy schemas")
+    _, factory, directory = import_db
+    content = (
+        "full_name,email,age,gender,occupation\n"
+        "Asha,asha@example.org,32,Woman,शिक्षक\n"
+        "Invalid,invalid@example.org,121,,\n"
+    ).encode()
+    org, _, job = _seed_job(factory, directory, content, chunk_size=2, total_rows=2)
+    result = AudienceImportWorker(factory, directory, lease_seconds=30).process(
+        job, org
+    )
+    assert result["status"] == "completed_with_errors"
+    with factory() as session:
+        member = session.scalars(
+            select(AudienceMember).where(AudienceMember.organization_id == org)
+        ).one()
+        assert (member.age, member.gender, member.occupation) == (32, "Woman", "शिक्षक")

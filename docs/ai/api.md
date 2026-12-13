@@ -2,11 +2,28 @@
 
 All endpoints are mounted under `/api/v1/ai`.
 
-Authentication:
-- Header: `X-API-Key: <AI_SERVICE_API_KEY>`
-- Constant-time verification (`secrets.compare_digest`).
+## Organization workspace
 
----
+Browser routes use the signed-in user and verified organization membership. Mutations need the approved browser origin and session CSRF token. Never set a provider key or service key in Vite.
+
+| Route relative to /api/v1/ai | Behavior |
+| --- | --- |
+| GET /providers/status | Checks configured models for users with `campaigns:read`. Returns names, model IDs and reachability without credentials. |
+| GET /jobs | Latest 25 job summaries for the current requester and organization. |
+| POST /jobs | Enqueue a brief and idempotency key with `campaigns:content:update`. The brief supports campaign_name, objective, audience_profile, previous_text and regeneration_instructions. |
+| GET /jobs/{id} and POST /jobs/{id}/cancel | Poll for results or cancel an unfinished request. |
+| POST /translate and POST /personalize | Generate drafts using the provider chain. Review the result and check factual anchors and placeholders before saving. |
+| POST /analyze-tone and POST /quality-check | Assist review with heuristics. Human approval remains required. |
+
+### Provider configuration
+
+Keep settings in the untracked backend environment. For Gemini set `GEMINI_API_KEY` and `GEMINI_MODEL`. For Groq set `GROQ_API_KEY` and `GROQ_MODEL`. Verify model access and pricing for the specific account before generating anything. The defaults are `gemini-3.1-flash-lite` and `openai/gpt-oss-120b` on Groq. Free quotas depend on the account. To use a local model, set `OLLAMA_ENABLED=true`, `OLLAMA_BASE_URL=http://127.0.0.1:11434` and `OLLAMA_MODEL` to an installed tag.
+
+The server tries Gemini, Groq and then Ollama when configured. Sensitive jobs prefer local inference. The legacy AI_PROVIDER variable alone does not select the chain. Retryable provider failures get up to two retries with backoff. Restart the API and the worker after changing settings. In AI Studio choose **Check AI providers**. Reachability does not prove generation access or quota. Check **My recent AI jobs** and the process running `python -m ai.worker` if a job stays queued. Missing providers cannot produce a real draft. Retry after fixing configuration. Redaction overrides require a separate permission, confirmation, justification and audit record.
+
+### Legacy service routes
+
+Only the following service routes use the server-side `X-API-Key` credential configured as `AI_SERVICE_API_KEY`. Keep it out of browser clients.
 
 ## 1. Generate Campaign Drafts
 
@@ -50,7 +67,7 @@ X-API-Key: your_service_api_key
       "char_count": 128,
       "within_limit": true,
       "provider": "groq",
-      "model": "qwen-qwq-32b"
+      "model": "openai/gpt-oss-120b"
     }
   ],
   "validation_warnings": [],
@@ -94,7 +111,7 @@ X-API-Key: your_service_api_key
     "char_count": 128,
     "within_limit": true,
     "provider": "groq",
-    "model": "qwen-qwq-32b",
+    "model": "openai/gpt-oss-120b",
     "validation_warnings": []
   }
 }

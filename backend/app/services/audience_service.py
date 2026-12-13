@@ -6,6 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.http_status import HTTP_422_UNPROCESSABLE_CONTENT
+from app.core.ownership import OwnerScope
 from app.models.audience_member import AudienceMember
 from app.repositories.audience_repo import AudienceRepository
 from app.schemas.audience import AudienceMemberCreate
@@ -13,7 +14,7 @@ from app.services.audience_identity import is_identity_unique_violation
 
 
 class AudienceService:
-    def __init__(self, session: AsyncSession, organization_id: uuid.UUID):
+    def __init__(self, session: AsyncSession, organization_id: uuid.UUID | OwnerScope):
         self.repository = AudienceRepository(session, organization_id)
 
     async def list_members(self, **filters):

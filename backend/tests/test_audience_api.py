@@ -64,6 +64,64 @@ def _tenant_headers(
 
 
 @pytest.mark.asyncio
+async def test_individual_audience_is_separate_from_users_and_organizations(
+    async_client: AsyncClient, development_mail_sink, monkeypatch
+):
+    from app.core.ownership import DUAL_OWNER_SCHEMA
+
+    token_a, csrf_a = await _register_login(
+        async_client, "personal-a@example.org", development_mail_sink
+    )
+    token_b, csrf_b = await _register_login(
+        async_client, "personal-b@example.org", development_mail_sink
+    )
+    headers_a = {"Authorization": f"Bearer {token_a}", "X-CSRF-Token": csrf_a}
+    headers_b = {"Authorization": f"Bearer {token_b}", "X-CSRF-Token": csrf_b}
+    payload = {"full_name": "Personal Contact", "email": "shared@example.org"}
+
+    denied = await async_client.post(
+        "/api/v1/audiences", headers=headers_a, json=payload
+    )
+    assert denied.status_code == 400
+    if not DUAL_OWNER_SCHEMA:
+        return
+    monkeypatch.setattr("app.api.deps.INDIVIDUAL_WORKSPACES_ENABLED", True)
+    created_a = await async_client.post(
+        "/api/v1/audiences", headers=headers_a, json=payload
+    )
+    assert created_a.status_code == 201, created_a.text
+    assert created_a.json()["organization_id"] is None
+    member_id = created_a.json()["id"]
+    assert (
+        await async_client.post("/api/v1/audiences", headers=headers_a, json=payload)
+    ).status_code == 409
+    assert (
+        await async_client.post("/api/v1/audiences", headers=headers_b, json=payload)
+    ).status_code == 201
+    assert (
+        await async_client.get(f"/api/v1/audiences/{member_id}", headers=headers_b)
+    ).status_code == 404
+    assert (
+        await async_client.patch(
+            f"/api/v1/audiences/{member_id}",
+            headers=headers_b,
+            json={"full_name": "Other"},
+        )
+    ).status_code == 404
+
+    org = await _create_org(async_client, token_a, "personal-scope-check")
+    org_headers = _tenant_headers(token_a, org["id"], csrf_a)
+    assert (
+        await async_client.get(f"/api/v1/audiences/{member_id}", headers=org_headers)
+    ).status_code == 404
+    assert (
+        await async_client.post("/api/v1/audiences", headers=org_headers, json=payload)
+    ).status_code == 201
+    personal_list = await async_client.get("/api/v1/audiences", headers=headers_a)
+    assert [item["id"] for item in personal_list.json()["data"]] == [member_id]
+
+
+@pytest.mark.asyncio
 async def test_audience_crud_and_filters(
     async_client: AsyncClient,
     development_mail_sink,

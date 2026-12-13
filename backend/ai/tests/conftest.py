@@ -101,8 +101,8 @@ class FakeProvider:
     async def generate(self, prompt: str, system: str = "") -> str:  # noqa: ARG002
         # Return a stub that includes the key facts placeholders
         return (
-            "Community Health Fair, Gandhi Maidan, Patna, 2026-12-15, Free. "
-            "Contact: 1800-XXX-YYYY"
+            '{"text":"Community Health Fair, Gandhi Maidan, Patna, '
+            '2026-12-15, Free. Contact: 1800-XXX-YYYY"}'
         )
 
     async def health_check(self) -> bool:

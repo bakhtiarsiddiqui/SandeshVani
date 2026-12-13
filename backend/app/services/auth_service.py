@@ -16,6 +16,7 @@ from app.core.security import (
     hash_token,
     verify_password,
 )
+from app.db.session import set_tenant_context
 from app.models.organization import Organization
 from app.models.role import Role
 from app.models.user import User
@@ -188,15 +189,20 @@ class AuthService:
         user_orgs = await self.org_repo.get_user_organizations(user.id)
         active_org: Organization | None = user_orgs[0] if user_orgs else None
         auth_session.selected_organization_id = active_org.id if active_org else None
+        if await self.session_repo.supports_context_mode():
+            auth_session.context_mode = "organization" if active_org else "auto"
         await self.session.flush()
         active_roles: list[Role] = []
         effective_permissions: list[str] = []
+        context_mode = "individual"
 
         if active_org:
+            await set_tenant_context(self.session, active_org.id)
             membership = await self.membership_repo.get_membership(
                 active_org.id, user.id
             )
             if membership and membership.status == "active":
+                context_mode = "organization"
                 role_ids = [mr.role_id for mr in membership.membership_roles]
                 for r_id in role_ids:
                     r = await self.role_repo.get_role_by_id(r_id)
@@ -222,6 +228,7 @@ class AuthService:
             "expires_in": settings.access_token_expire_minutes * 60,
             "user": user,
             "active_organization": active_org,
+            "context_mode": context_mode,
             "roles": active_roles,
             "permissions": effective_permissions,
             "organizations": user_orgs,
@@ -311,23 +318,30 @@ class AuthService:
                 detail="User account is no longer active",
             )
 
-        # Restore the organization explicitly selected for this session. If
-        # the user is no longer an active member, persist a safe fallback.
+        # Restore the organization or individual context explicitly selected for
+        # this session. If the user is no longer an active member of a selected
+        # org, fall back safely without exposing another tenant.
         user_orgs = await self.org_repo.get_user_organizations(user.id)
-        active_org = next(
-            (
-                organization
-                for organization in user_orgs
-                if organization.id == auth_session.selected_organization_id
-            ),
-            None,
-        )
-        if active_org is None:
-            active_org = user_orgs[0] if user_orgs else None
-            auth_session.selected_organization_id = (
-                active_org.id if active_org else None
+        if auth_session.context_mode == "individual":
+            active_org = None
+            if auth_session.selected_organization_id is not None:
+                auth_session.selected_organization_id = None
+                await self.session.flush()
+        else:
+            active_org = next(
+                (
+                    organization
+                    for organization in user_orgs
+                    if organization.id == auth_session.selected_organization_id
+                ),
+                None,
             )
-            await self.session.flush()
+            if active_org is None:
+                active_org = user_orgs[0] if user_orgs else None
+                auth_session.selected_organization_id = (
+                    active_org.id if active_org else None
+                )
+                await self.session.flush()
 
         new_access_token = create_access_token(
             user_id=str(user.id),

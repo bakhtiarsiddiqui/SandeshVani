@@ -1,8 +1,10 @@
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select, update
+from sqlalchemy import select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import undefer
+from sqlalchemy.orm.attributes import set_committed_value
 
 from app.models.auth_session import AuthSession
 from app.models.token import (
@@ -17,6 +19,19 @@ class SessionRepository:
         self.session = session
 
     # AuthSession
+    async def supports_context_mode(self) -> bool:
+        if self.session.get_bind().dialect.name != "postgresql":
+            return True
+        if "has_context_mode" not in self.session.info:
+            self.session.info["has_context_mode"] = await self.session.scalar(
+                text(
+                    "SELECT EXISTS (SELECT FROM pg_attribute WHERE "
+                    "attrelid = 'auth_sessions'::regclass AND attname = 'context_mode' "
+                    "AND NOT attisdropped)"
+                )
+            )
+        return self.session.info["has_context_mode"]
+
     async def create_session(
         self,
         user_id: uuid.UUID,
@@ -37,10 +52,14 @@ class SessionRepository:
         return auth_session
 
     async def get_session(self, session_id: uuid.UUID) -> AuthSession | None:
-        result = await self.session.execute(
-            select(AuthSession).where(AuthSession.id == session_id)
-        )
-        return result.scalar_one_or_none()
+        stmt = select(AuthSession).where(AuthSession.id == session_id)
+        supported = await self.supports_context_mode()
+        if supported:
+            stmt = stmt.options(undefer(AuthSession.context_mode))
+        record = await self.session.scalar(stmt)
+        if record and not supported:
+            set_committed_value(record, "context_mode", "auto")
+        return record
 
     async def revoke_session(self, session_id: uuid.UUID) -> None:
         await self.session.execute(

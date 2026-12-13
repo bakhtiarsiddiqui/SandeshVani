@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.ownership import OwnerScope
 from app.models.audience_member import AudienceMember
 
 
@@ -50,11 +51,15 @@ def decode_cursor(cursor: str) -> tuple[datetime, uuid.UUID]:
 
 
 class AudienceRepository:
-    def __init__(self, session: AsyncSession, organization_id: uuid.UUID):
+    def __init__(self, session: AsyncSession, organization_id: uuid.UUID | OwnerScope):
         if not organization_id:
-            raise ValueError("AudienceRepository requires a verified organization_id")
+            raise ValueError("AudienceRepository requires a verified owner scope")
         self.session = session
-        self.organization_id = organization_id
+        self.scope = (
+            organization_id
+            if isinstance(organization_id, OwnerScope)
+            else OwnerScope(organization_id=organization_id)
+        )
 
     async def find_identity_matches(
         self,
@@ -74,7 +79,7 @@ class AudienceRepository:
             return []
 
         statement = select(AudienceMember).where(
-            AudienceMember.organization_id == self.organization_id,
+            self.scope.filter_for(AudienceMember),
             or_(*identity_filters),
         )
         if exclude_member_id is not None:
@@ -84,7 +89,7 @@ class AudienceRepository:
 
     async def create(self, *, values: dict, actor_user_id: uuid.UUID) -> AudienceMember:
         member = AudienceMember(
-            organization_id=self.organization_id,
+            **self.scope.columns(),
             created_by=actor_user_id,
             updated_by=actor_user_id,
             **values,
@@ -97,7 +102,7 @@ class AudienceRepository:
     async def get_by_id(self, member_id: uuid.UUID) -> AudienceMember | None:
         result = await self.session.execute(
             select(AudienceMember).where(
-                AudienceMember.organization_id == self.organization_id,
+                self.scope.filter_for(AudienceMember),
                 AudienceMember.id == member_id,
             )
         )
@@ -110,12 +115,15 @@ class AudienceRepository:
         cursor: str | None = None,
         search: str | None = None,
         status: str | None = None,
+        age: int | None = None,
+        gender: str | None = None,
+        occupation: str | None = None,
+        state_code: str | None = None,
+        city: str | None = None,
         district: str | None = None,
         language: str | None = None,
     ) -> tuple[list[AudienceMember], bool, str | None]:
-        stmt = select(AudienceMember).where(
-            AudienceMember.organization_id == self.organization_id
-        )
+        stmt = select(AudienceMember).where(self.scope.filter_for(AudienceMember))
 
         if search:
             escaped = (
@@ -136,6 +144,18 @@ class AudienceRepository:
 
         if status:
             stmt = stmt.where(AudienceMember.status == status)
+        if age is not None:
+            stmt = stmt.where(AudienceMember.age == age)
+        for field, value in (
+            ("gender", gender),
+            ("occupation", occupation),
+            ("state_code", state_code),
+            ("city", city),
+        ):
+            if value:
+                stmt = stmt.where(
+                    func.lower(getattr(AudienceMember, field)) == value.strip().lower()
+                )
         if district:
             stmt = stmt.where(
                 func.lower(AudienceMember.district) == district.strip().lower()
